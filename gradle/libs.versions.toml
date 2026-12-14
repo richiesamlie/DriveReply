@@ -18,6 +18,7 @@ playServicesLocation = "21.4.0"
 datastore = "1.3.0"
 ksp = "2.3.14"
 kotlinxSerialization = "1.13.0"
+robolectric = "4.18.1"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidxCore" }
@@ -49,6 +50,10 @@ androidx-lifecycle-viewmodel-navigation3 = { module = "androidx.lifecycle:lifecy
 androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 androidx-room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
 androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
+androidx-room-testing = { module = "androidx.room:room-testing", version.ref = "room" }
+
+# Robolectric
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 
 # Play Services Location (Activity Recognition)
 play-services-location = { module = "com.google.android.gms:play-services-location", version.ref = "playServicesLocation" }

@@ -11,6 +11,8 @@ data class UpdateCheckResult(
     val latestTag: String,
     val releaseUrl: String,
     val apkDownloadUrl: String?,
+    val apkAssetName: String? = null,
+    val checksumsDownloadUrl: String? = null,
     val hasUpdate: Boolean
 )
 
@@ -92,14 +94,21 @@ object GitHubReleaseChecker {
 
         val assets = json.optJSONArray("assets")
         var apkDownloadUrl: String? = null
+        var apkAssetName: String? = null
+        var checksumsDownloadUrl: String? = null
         if (assets != null) {
             for (i in 0 until assets.length()) {
                 val asset = assets.optJSONObject(i) ?: continue
-                val name = asset.optString("name")
-                val candidateUrl = asset.optString("browser_download_url")
-                if (isSignedReleaseApkAsset(name, candidateUrl)) {
+                val name = asset.optString("name").trim()
+                val candidateUrl = asset.optString("browser_download_url").trim()
+                if (apkDownloadUrl == null && isSignedReleaseApkAsset(name, candidateUrl)) {
                     apkDownloadUrl = candidateUrl
-                    break
+                    apkAssetName = name
+                } else if (checksumsDownloadUrl == null &&
+                    name.equals("SHA256SUMS.txt", ignoreCase = true) &&
+                    isTrustedHttpsUrl(candidateUrl)
+                ) {
+                    checksumsDownloadUrl = candidateUrl
                 }
             }
         }
@@ -111,8 +120,32 @@ object GitHubReleaseChecker {
             latestTag = latestTag,
             releaseUrl = releaseUrl,
             apkDownloadUrl = apkDownloadUrl,
+            apkAssetName = apkAssetName,
+            checksumsDownloadUrl = checksumsDownloadUrl,
             hasUpdate = hasUpdateByTag && !suppressLegacyFalsePositive
         )
+    }
+
+    private val SHA256_LINE_REGEX = Regex("""^([0-9a-fA-F]{64})\s+\*?(.+)$""")
+
+    internal fun parseExpectedSha256(checksumsBody: String, assetName: String): String? {
+        val targetName = assetName.trim().substringAfterLast('/')
+        if (targetName.isEmpty()) return null
+        var caseInsensitiveMatch: String? = null
+        for (rawLine in checksumsBody.lineSequence()) {
+            val line = rawLine.trim()
+            if (line.isEmpty() || line.startsWith("#")) continue
+            val match = SHA256_LINE_REGEX.matchEntire(line) ?: continue
+            val hex = match.groupValues[1].lowercase()
+            val fileToken = match.groupValues[2].trim().removePrefix("./").substringAfterLast('/')
+            if (fileToken == targetName) {
+                return hex
+            }
+            if (caseInsensitiveMatch == null && fileToken.equals(targetName, ignoreCase = true)) {
+                caseInsensitiveMatch = hex
+            }
+        }
+        return caseInsensitiveMatch
     }
 
     internal fun isSignedReleaseApkAsset(name: String, downloadUrl: String): Boolean {

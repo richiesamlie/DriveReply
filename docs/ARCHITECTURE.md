@@ -69,6 +69,7 @@ sequenceDiagram
 ### A. Foreground Service (`DriveReplyService.kt`)
 To survive aggressive system memory reclaim, the monitoring is bound to a foreground service utilizing `specialUse|location` foreground service types (`FOREGROUND_SERVICE_TYPE_SPECIAL_USE` by default, adding `FOREGROUND_SERVICE_TYPE_LOCATION` when fine location permission is granted and GPS speed tracking is active).
 - **Foreground States**: Exposes a global companion `StateFlow<Boolean>` representing active driving state, backed by active trigger-source tracking (`ACTIVITY_RECOGNITION`, `BLUETOOTH`, `GPS_SPEED`, `MANUAL_SIMULATION`), plus a synchronized `ConcurrentHashMap` set and per-conversation cooldown map used for deduplication.
+- **Permission & Trigger Re-Sync**: Collects DataStore preferences and listens to an in-process `requestTriggerSync()` signal (triggered on permission/lifecycle refresh and `onStartCommand`) so granting Activity Recognition, Location, or Bluetooth permissions after service start registers the corresponding trigger without restarting the service. On startup, it also probes already-connected Bluetooth `HEADSET`/`A2DP` devices and prunes unselected devices from active Bluetooth state.
 - **Manual Simulation Override**: Uses explicit trigger source tracking (`MANUAL_SIMULATION` vs automatic triggers) to prevent automatic stop triggers from disabling manual simulation mode, and only clears session deduplication state when transitioning from not-driving (`false`) to driving (`true`).
 - **GPS Speed Polling & Exit Debounce**: Employs `FusedLocationProviderClient` with interval updates. Calculates real-time speed and transitions the app into driving mode if speed exceeds the user-configured threshold, using a 2-minute debounce before clearing driving state when speed drops or `IN_VEHICLE` exits.
 
@@ -100,7 +101,7 @@ Extends `NotificationListenerService` to capture status bar notification updates
   }
   replyAction.actionIntent.send(this@WhatsAppNotificationListener, 0, fillInIntent)
   ```
-- **Conversation-Level Deduplication & Cooldown**: Dedupes by conversation identity (`package + tag`, falling back to conversation title or notification ID + contact key) and enforces a cross-session cooldown window to prevent rapid session-flap spam. Marks conversations atomically before sending and rolls back via `unmarkConversationReplied` if `PendingIntent.send` throws.
+- **Conversation-Level Deduplication & Cooldown**: Dedupes by conversation identity (`package + tag`, falling back to conversation title or notification ID + contact key) and enforces a cross-session cooldown window (`CONVERSATION_COOLDOWN_MS`, backed by `reply_log` persistence across process restarts) to prevent rapid session-flap spam. Marks conversations atomically before sending and rolls back via `unmarkConversationReplied` if `PendingIntent.send` throws.
 - **Self-Message Guard**: Ignores incoming notifications resolved as the account’s own display name (`EXTRA_SELF_DISPLAY_NAME`) or where the latest `MessagingStyle.Message` has a null or self-matching `senderPerson`.
 - **Listener Health Signals**: Exposes listener connectivity state and logs lifecycle transitions (`created`, `connected`, `disconnected`, `destroyed`) for diagnostics.
 
@@ -114,7 +115,7 @@ When a message is received, `WhatsAppNotificationListener` consults `TemplateRul
 
 ---
 
-## 3. Database Architecture (Room DB — Schema v4)
+## 3. Database Architecture (Room DB — Schema v5)
 
 ### Entity: `message_templates`
 Stores reply message presets defined by the user. Prepopulated synchronously via SQLite `onCreate` with default `"Driving"` and `"Busy"` templates.
@@ -145,11 +146,13 @@ Defines schedules and contact-specific routing mappings (indexed on `templateId`
 | Column | Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
 | `id` | `TEXT` | `PRIMARY KEY` | Unique UUID string |
-| `templateId` | `TEXT` | `NOT NULL, INDEXED` | Foreign key matching `message_templates.id` |
+| `templateId` | `TEXT` | `NOT NULL, INDEXED` | Foreign key matching `message_templates.id` (`ON DELETE CASCADE`) |
 | `contactName` | `TEXT` | `NULLABLE, INDEXED` | Specific contact match (null acts as catch-all) |
 | `daysOfWeek` | `TEXT` | `NULLABLE` | Comma-separated active days (e.g., `"1,2,3,4,5"`) |
 | `startTime` | `INTEGER` | `NULLABLE` | Start time window in milliseconds since midnight |
 | `endTime` | `INTEGER` | `NULLABLE` | End time window in milliseconds since midnight |
+
+- **Schema Export & Migration Verification**: Room schema export is enabled (`exportSchema = true`, exported to `app/schemas/`), and migrations `1 → 5` are verified against exported schemas in `AppDatabaseMigrationTest`.
 
 ---
 
@@ -209,7 +212,7 @@ DriveReply aligns application metadata and release tags:
 - APK metadata is set at build time with:
   - `versionName = 2.0.<run_number>`
   - `versionCode = <run_number>`
-- Settings → Updates & About provides an in-app update flow that queries the latest signed release from GitHub, streams the APK to a temporary `.apk.part` file in `cacheDir/updates/` (enforcing HTTPS, trusted GitHub hosts, and a 100 MB size cap), verifies package name, `longVersionCode`, and signing certificate match against the installed app, atomically renames to `.apk`, and hands off to the system package installer.
+- Settings → Updates & About is backed by an application-scoped `AppUpdateController` so downloads continue if the user navigates away from Settings. It queries the latest signed release from GitHub, streams the APK to a temporary `.apk.part` file in `cacheDir/updates/` (enforcing HTTPS, trusted GitHub hosts, and a 100 MB size cap), verifies its SHA-256 digest against the release `SHA256SUMS.txt` asset when present, verifies package name, `longVersionCode`, and signing certificate match against the installed app, atomically renames to `.apk`, and hands off to the system package installer.
 
 #### Update Pipeline
 
@@ -217,7 +220,8 @@ DriveReply aligns application metadata and release tags:
 sequenceDiagram
     participant U as User
     participant S as Settings (Compose)
-    participant V as SettingsViewModel
+    participant V as UpdatesSettingsViewModel
+    participant C as AppUpdateController
     participant I as ApkUpdateInstaller
     participant G as GitHub Releases API
     participant P as PackageManager
@@ -225,25 +229,28 @@ sequenceDiagram
 
     U->>S: Tap "Check for updates"
     S->>V: checkForUpdates()
-    V->>G: GET /repos/.../releases/latest
-    G-->>V: JSON {tag_name, assets[]}
-    V->>S: render UpdateCheckUiState
+    V->>C: checkForUpdates()
+    C->>G: GET /repos/.../releases/latest
+    G-->>C: JSON {tag_name, assets[]}
+    C-->>S: render UpdateCheckUiState
     U->>S: Tap "Download & install"
     S->>V: startDownloadAndInstall()
-    V->>I: downloadAndVerify(url, tag)
-    I->>I: stream APK to cacheDir/updates/
-    I-->>V: Progress(percent)
+    V->>C: startDownloadAndInstall()
+    C->>I: downloadAndVerify(url, tag, checksumsUrl)
+    I->>I: stream APK to cacheDir/updates/ & hash SHA-256
+    I->>G: GET SHA256SUMS.txt (if attached) & verify digest
+    I-->>C: Progress(percent)
     I->>P: getPackageArchiveInfo(GET_SIGNING_CERTIFICATES)
     P-->>I: APK signing certificates
     I->>P: getPackageInfo(self, GET_SIGNING_CERTIFICATES)
     P-->>I: installed signing certificates
-    alt signatures match
-        I-->>V: Ready(file, certSha256)
-        V->>I: launchInstaller(file)
+    alt checksum & signatures match
+        I-->>C: Ready(file, certSha256)
+        C->>I: launchInstaller(file)
         I->>SI: ACTION_INSTALL_PACKAGE (FileProvider URI)
         SI-->>U: native install confirmation
     else mismatch
-        I-->>V: Failed(SignatureMismatch)
-        V->>S: render error
+        I-->>C: Failed(ChecksumMismatch / SignatureMismatch)
+        C-->>S: render error
     end
 ```

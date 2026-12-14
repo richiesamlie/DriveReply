@@ -76,12 +76,6 @@ class PreferencesManager(private val context: Context) {
         }
     }
 
-    suspend fun setBluetoothDevices(devices: Set<String>) {
-        context.dataStore.edit { prefs ->
-            prefs[KEY_BLUETOOTH_DEVICES] = devices
-        }
-    }
-
     suspend fun toggleBluetoothDevice(address: String) {
         context.dataStore.edit { prefs ->
             val current = prefs[KEY_BLUETOOTH_DEVICES]?.toMutableSet() ?: mutableSetOf()

@@ -11,7 +11,7 @@ import java.util.UUID
 @Database(
     entities = [MessageTemplate::class, ReplyLogEntry::class, TemplateRule::class],
     version = 5,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
 
@@ -22,14 +22,14 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         @Volatile
         private var INSTANCE: AppDatabase? = null
-        private val MIGRATION_1_2 = object : Migration(1, 2) {
+        internal val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
                     "ALTER TABLE reply_log ADD COLUMN packageName TEXT NOT NULL DEFAULT 'com.whatsapp'"
                 )
             }
         }
-        private val MIGRATION_2_3 = object : Migration(2, 3) {
+        internal val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
                     """
@@ -46,7 +46,7 @@ abstract class AppDatabase : RoomDatabase() {
                 )
             }
         }
-        private val MIGRATION_3_4 = object : Migration(3, 4) {
+        internal val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
                     "CREATE INDEX IF NOT EXISTS `index_reply_log_timestamp` ON `reply_log` (`timestamp`)"
@@ -59,7 +59,7 @@ abstract class AppDatabase : RoomDatabase() {
                 )
             }
         }
-        private val MIGRATION_4_5 = object : Migration(4, 5) {
+        internal val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
                     "DELETE FROM `template_rules` WHERE `templateId` NOT IN (SELECT `id` FROM `message_templates`)"

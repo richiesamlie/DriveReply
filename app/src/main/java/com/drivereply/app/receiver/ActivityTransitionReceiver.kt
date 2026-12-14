@@ -42,6 +42,13 @@ class ActivityTransitionReceiver : BroadcastReceiver() {
 
                     when (event.transitionType) {
                         ActivityTransition.ACTIVITY_TRANSITION_ENTER -> {
+                            val started = DriveReplyService.start(context)
+                            if (!started) {
+                                DebugEventLogger.w(
+                                    "ActivityTransitionRx",
+                                    "Could not start foreground service on IN_VEHICLE ENTER; updating in-process driving state"
+                                )
+                            }
                             DriveReplyService.onActivityTransitionEnter()
                         }
 

@@ -26,4 +26,7 @@ interface ReplyLogDao {
 
     @Query("SELECT COUNT(*) FROM reply_log WHERE timestamp >= :sinceMs")
     fun countSince(sinceMs: Long): Flow<Int>
+
+    @Query("SELECT MAX(timestamp) FROM reply_log WHERE packageName = :packageName AND contactName = :contactName COLLATE NOCASE AND timestamp >= :sinceMs")
+    suspend fun getLatestTimestampForContact(packageName: String, contactName: String, sinceMs: Long): Long?
 }

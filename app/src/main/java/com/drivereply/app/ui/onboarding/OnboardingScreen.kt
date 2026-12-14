@@ -37,8 +37,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.annotation.StringRes
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -46,12 +48,16 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.drivereply.app.R
 import com.drivereply.app.util.PermissionHelper
 
-private enum class DetectionMode(val label: String, val description: String) {
-    ACTIVITY("Activity Recognition", "Auto-detect with motion/activity sensors."),
-    BLUETOOTH("Bluetooth", "Select paired car Bluetooth devices in Settings -> Automation."),
-    MANUAL("Manual", "Service stays ready; toggle driving mode in Settings -> Debugging.")
+private enum class DetectionMode(
+    @StringRes val labelRes: Int,
+    @StringRes val descriptionRes: Int
+) {
+    ACTIVITY(R.string.onboarding_mode_activity_label, R.string.onboarding_mode_activity_desc),
+    BLUETOOTH(R.string.onboarding_mode_bluetooth_label, R.string.onboarding_mode_bluetooth_desc),
+    MANUAL(R.string.onboarding_mode_manual_label, R.string.onboarding_mode_manual_desc)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -65,11 +71,11 @@ fun OnboardingScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
+    val defaultTemplateName = stringResource(R.string.onboarding_default_template_name)
+    val defaultTemplateBody = stringResource(R.string.onboarding_default_template_body)
     var step by rememberSaveable { mutableIntStateOf(0) }
-    var templateName by rememberSaveable { mutableStateOf("Driving Reply") }
-    var templateBody by rememberSaveable {
-        mutableStateOf("I'm currently driving and will reply as soon as it's safe.")
-    }
+    var templateName by rememberSaveable { mutableStateOf(defaultTemplateName) }
+    var templateBody by rememberSaveable { mutableStateOf(defaultTemplateBody) }
     var detectionMode by rememberSaveable { mutableStateOf(DetectionMode.ACTIVITY) }
 
     var hasActivityRecognition by remember { mutableStateOf(false) }
@@ -114,7 +120,7 @@ fun OnboardingScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Welcome to DriveReply", fontWeight = FontWeight.Bold) },
+                title = { Text(stringResource(R.string.onboarding_title), fontWeight = FontWeight.Bold) },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background
                 )
@@ -137,7 +143,7 @@ fun OnboardingScreen(
                 modifier = Modifier.fillMaxWidth()
             )
             Text(
-                text = "Step ${step + 1} of 4",
+                text = stringResource(R.string.onboarding_step_progress, step + 1, 4),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -152,9 +158,13 @@ fun OnboardingScreen(
                     ) {
                         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("🚗", style = MaterialTheme.typography.displaySmall)
-                            Text("Stay safe while staying connected.", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                             Text(
-                                "DriveReply automatically replies to incoming messages when you're driving.",
+                                stringResource(R.string.onboarding_welcome_headline),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                stringResource(R.string.onboarding_welcome_body),
                                 style = MaterialTheme.typography.bodyMedium
                             )
                         }
@@ -164,27 +174,31 @@ fun OnboardingScreen(
                 1 -> {
                     Card(shape = RoundedCornerShape(20.dp)) {
                         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("Permissions", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            Text(
+                                stringResource(R.string.onboarding_permissions_title),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold
+                            )
 
                             PermissionItem(
-                                title = "Notification Listener",
+                                title = stringResource(R.string.onboarding_permission_listener),
                                 granted = hasNotificationListener,
-                                actionLabel = "Open Settings",
+                                actionLabel = stringResource(R.string.onboarding_action_open_settings),
                                 onAction = { PermissionHelper.openNotificationListenerSettings(context) }
                             )
                             PermissionItem(
-                                title = "Activity Recognition",
+                                title = stringResource(R.string.onboarding_permission_activity),
                                 granted = hasActivityRecognition,
-                                actionLabel = "Grant",
+                                actionLabel = stringResource(R.string.onboarding_action_grant),
                                 onAction = {
                                     activityRecognitionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
                                 }
                             )
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                 PermissionItem(
-                                    title = "Notifications",
+                                    title = stringResource(R.string.onboarding_permission_notifications),
                                     granted = hasNotificationPermission,
-                                    actionLabel = "Grant",
+                                    actionLabel = stringResource(R.string.onboarding_action_grant),
                                     onAction = { notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
                                 )
                             }
@@ -195,23 +209,27 @@ fun OnboardingScreen(
                 2 -> {
                     Card(shape = RoundedCornerShape(20.dp)) {
                         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("Create your auto-reply", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            Text(
+                                stringResource(R.string.onboarding_template_title),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold
+                            )
                             OutlinedTextField(
                                 value = templateName,
                                 onValueChange = { if (it.length <= 80) templateName = it },
-                                label = { Text("Template Name") },
+                                label = { Text(stringResource(R.string.onboarding_template_name_label)) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
                             OutlinedTextField(
                                 value = templateBody,
                                 onValueChange = { if (it.length <= 1000) templateBody = it },
-                                label = { Text("Message") },
+                                label = { Text(stringResource(R.string.onboarding_template_message_label)) },
                                 minLines = 4,
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Text(
-                                text = "${templateBody.length} characters",
+                                text = stringResource(R.string.onboarding_char_count, templateBody.length),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -222,12 +240,16 @@ fun OnboardingScreen(
                 else -> {
                     Card(shape = RoundedCornerShape(20.dp)) {
                         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Choose detection mode", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            Text(
+                                stringResource(R.string.onboarding_detection_title),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold
+                            )
                             DetectionMode.entries.forEach { mode ->
                                 FilterChip(
                                     selected = detectionMode == mode,
                                     onClick = { detectionMode = mode },
-                                    label = { Text(mode.label) },
+                                    label = { Text(stringResource(mode.labelRes)) },
                                     leadingIcon = {
                                         if (detectionMode == mode) {
                                             Text("✓")
@@ -235,7 +257,7 @@ fun OnboardingScreen(
                                     }
                                 )
                                 Text(
-                                    text = mode.description,
+                                    text = stringResource(mode.descriptionRes),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -255,7 +277,7 @@ fun OnboardingScreen(
                         modifier = Modifier.weight(1f),
                         enabled = !uiState.isCompleting
                     ) {
-                        Text("Back")
+                        Text(stringResource(R.string.action_back))
                     }
                 }
 
@@ -279,7 +301,11 @@ fun OnboardingScreen(
                     modifier = Modifier.weight(1f),
                     enabled = canContinue && !uiState.isCompleting
                 ) {
-                    Text(if (step == 3) "Finish Setup" else "Next")
+                    Text(
+                        stringResource(
+                            if (step == 3) R.string.onboarding_action_finish else R.string.onboarding_action_next
+                        )
+                    )
                 }
             }
 
@@ -302,7 +328,7 @@ private fun PermissionItem(
         Column(modifier = Modifier.weight(1f)) {
             Text(title, fontWeight = FontWeight.SemiBold)
             Text(
-                text = if (granted) "Granted" else "Required",
+                text = stringResource(if (granted) R.string.onboarding_status_granted else R.string.onboarding_status_required),
                 style = MaterialTheme.typography.bodySmall,
                 color = if (granted) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error
             )

@@ -1,5 +1,6 @@
 package com.drivereply.app.ui.templates
 
+import android.content.Context
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,12 +18,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import java.util.Locale
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.drivereply.app.R
 import com.drivereply.app.data.MessageTemplate
 import com.drivereply.app.data.TemplateRule
 
@@ -34,6 +39,7 @@ fun TemplatesScreen(
     modifier: Modifier = Modifier,
     viewModel: TemplatesViewModel = viewModel()
 ) {
+    val context = LocalContext.current
     val templates by viewModel.templates.collectAsStateWithLifecycle()
     val templateRules by viewModel.templateRules.collectAsStateWithLifecycle()
     var deleteTemplateId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -45,10 +51,13 @@ fun TemplatesScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Auto-Reply Templates", fontWeight = FontWeight.Bold) },
+                title = { Text(stringResource(R.string.templates_title), fontWeight = FontWeight.Bold) },
                 actions = {
                     IconButton(onClick = onOpenSettings) {
-                        Icon(imageVector = Icons.Default.Settings, contentDescription = "Settings")
+                        Icon(
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = stringResource(R.string.action_settings)
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -63,7 +72,7 @@ fun TemplatesScreen(
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary
             ) {
-                Icon(imageVector = Icons.Default.Add, contentDescription = "Add Template")
+                Icon(imageVector = Icons.Default.Add, contentDescription = stringResource(R.string.templates_add_cd))
             }
         },
         modifier = modifier
@@ -85,21 +94,21 @@ fun TemplatesScreen(
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
-                        text = "No Templates",
+                        text = stringResource(R.string.templates_empty_title),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Create custom messages to automatically send to WhatsApp senders.",
+                        text = stringResource(R.string.templates_empty_body),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        textAlign = TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Button(onClick = { onAddEditTemplate(null) }) {
-                        Text("Create My First Template")
+                        Text(stringResource(R.string.templates_empty_cta))
                     }
                 }
             }
@@ -114,8 +123,8 @@ fun TemplatesScreen(
                 items(templates, key = { it.id }) { template ->
                     val isSelected = template.isActive
                     val rulesForTemplate = rulesByTemplate[template.id].orEmpty()
-                    val summaries = remember(template.id, rulesForTemplate) {
-                        buildRuleSummary(rulesForTemplate)
+                    val summaries = remember(template.id, rulesForTemplate, context) {
+                        buildRuleSummary(context, rulesForTemplate)
                     }
 
                     Card(
@@ -163,7 +172,7 @@ fun TemplatesScreen(
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Icon(
                                             imageVector = Icons.Default.CheckCircle,
-                                            contentDescription = "Active",
+                                            contentDescription = stringResource(R.string.templates_active_cd),
                                             tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(18.dp)
                                         )
@@ -176,7 +185,7 @@ fun TemplatesScreen(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Edit,
-                                            contentDescription = "Edit"
+                                            contentDescription = stringResource(R.string.action_edit)
                                         )
                                     }
                                     IconButton(
@@ -184,7 +193,7 @@ fun TemplatesScreen(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Delete,
-                                            contentDescription = "Delete",
+                                            contentDescription = stringResource(R.string.action_delete),
                                             tint = MaterialTheme.colorScheme.error
                                         )
                                     }
@@ -226,8 +235,8 @@ fun TemplatesScreen(
     if (templateToDelete != null) {
         AlertDialog(
             onDismissRequest = { deleteTemplateId = null },
-            title = { Text("Delete Template") },
-            text = { Text("Are you sure you want to delete the template \"${templateToDelete.name}\"?") },
+            title = { Text(stringResource(R.string.templates_delete_title)) },
+            text = { Text(stringResource(R.string.templates_delete_message, templateToDelete.name)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -235,36 +244,41 @@ fun TemplatesScreen(
                         deleteTemplateId = null
                     }
                 ) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { deleteTemplateId = null }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
         )
     }
 }
 
-private fun buildRuleSummary(rules: List<TemplateRule>): List<String> {
-    if (rules.isEmpty()) return listOf("Any time", "All contacts")
+private fun buildRuleSummary(context: Context, rules: List<TemplateRule>): List<String> {
+    if (rules.isEmpty()) {
+        return listOf(
+            context.getString(R.string.templates_rule_any_time),
+            context.getString(R.string.templates_rule_all_contacts)
+        )
+    }
 
     if (rules.size == 1) {
         val rule = rules.first()
         val summaries = mutableListOf<String>()
         if (!rule.daysOfWeek.isNullOrBlank()) {
-            summaries.add(formatDays(rule.daysOfWeek))
+            summaries.add(formatDays(context, rule.daysOfWeek))
         }
         if (rule.startTime != null && rule.endTime != null) {
             summaries.add("${formatTime(rule.startTime)}-${formatTime(rule.endTime)}")
         }
         val contact = rule.contactName?.trim()?.takeIf { it.isNotEmpty() }
-        summaries.add(contact ?: "All contacts")
+        summaries.add(contact ?: context.getString(R.string.templates_rule_all_contacts))
         return summaries
     }
 
-    val summaries = mutableListOf("${rules.size} rules")
+    val summaries = mutableListOf(context.getString(R.string.templates_rule_count, rules.size))
     val distinctContacts = rules
         .mapNotNull { it.contactName?.trim()?.takeIf { name -> name.isNotEmpty() } }
         .distinctBy { it.lowercase(Locale.ROOT) }
@@ -273,19 +287,19 @@ private fun buildRuleSummary(rules: List<TemplateRule>): List<String> {
 
     when {
         distinctContacts.isNotEmpty() && hasGeneralRule ->
-            summaries.add("${distinctContacts.size} contact(s) + All")
+            summaries.add(context.getString(R.string.templates_rule_contacts_plus_all, distinctContacts.size))
         distinctContacts.isNotEmpty() ->
-            summaries.add("${distinctContacts.size} contact(s)")
+            summaries.add(context.getString(R.string.templates_rule_contacts_only, distinctContacts.size))
         else ->
-            summaries.add("All contacts")
+            summaries.add(context.getString(R.string.templates_rule_all_contacts))
     }
     if (hasScheduledRule) {
-        summaries.add("Scheduled")
+        summaries.add(context.getString(R.string.templates_rule_scheduled))
     }
     return summaries
 }
 
-private fun formatDays(daysValue: String): String {
+private fun formatDays(context: Context, daysValue: String): String {
     val dayMap = mapOf(
         1 to "Mon",
         2 to "Tue",
@@ -299,7 +313,7 @@ private fun formatDays(daysValue: String): String {
         .mapNotNull { it.trim().toIntOrNull() }
         .mapNotNull { dayMap[it] }
 
-    return if (labels.isEmpty()) "Any day" else labels.joinToString(", ")
+    return if (labels.isEmpty()) context.getString(R.string.templates_rule_any_day) else labels.joinToString(", ")
 }
 
 private fun formatTime(msFromMidnight: Long): String {

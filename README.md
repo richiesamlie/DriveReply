@@ -23,7 +23,7 @@ Built using **Kotlin**, **Jetpack Compose (Material 3)**, **Room Database**, **G
 - **Listener Recovery**: If notification access is granted but the listener is not bound, DriveReply automatically requests rebind and exposes a manual **Rebind Listener** action in Home.
 - **Manual Simulation Override**: Developer simulation mode is a hard override; auto triggers cannot force-stop it until you manually turn it off.
 - **In-App Debug Logs**: Built-in opt-in debug log viewer in Settings → Debugging with enable/disable toggle (disabled by default for privacy), PII redaction, clear, and copy-to-clipboard flow for fast support triage.
-- **GitHub Release Updates (in-app)**: Settings → Updates & About has a *Check for updates* button that polls the latest signed GitHub release. When a newer build is available, *Download & install* streams the APK with a progress bar, verifies the package identity, version code, and signing certificate against the currently installed app, and hands off to the system package installer — no browser, no manual file-shuffling. The GitHub release page is still offered as a fallback.
+- **GitHub Release Updates (in-app)**: Settings → Updates & About has a *Check for updates* button that polls the latest signed GitHub release. When a newer build is available, *Download & install* streams the APK in the background (with a progress bar and notification even if you leave Settings), verifies the package identity, version code, release `SHA256SUMS.txt` digest, and signing certificate against the currently installed app, and hands off to the system package installer — no browser, no manual file-shuffling. The GitHub release page is still offered as a fallback.
 
 ### 🎯 Deep Customization Rules
 - **Granular Custom Rules**: Define contact-specific message templates, active days of the week, and start/end time windows (including overnight schedules) directly from the template editor.
@@ -87,14 +87,15 @@ To function reliably in the background, DriveReply utilizes:
 - Android SDK **API level 29 (Android 10)** or higher.
 - Google Play Services enabled on the device.
 
-### Installation
-1. Clone the repository:
+### Distribution & Installation
+DriveReply is distributed directly via signed **GitHub Releases** (sideload / in-app updater). It is not packaged for Google Play because the app includes an in-app APK updater (`REQUEST_INSTALL_PACKAGES`) and background automation exemptions (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, `ACCESS_BACKGROUND_LOCATION`, `FOREGROUND_SERVICE_SPECIAL_USE`).
+
+1. Download the latest signed `DriveReply-v*-release.apk` from [GitHub Releases](https://github.com/richiesamlie/DriveReply/releases) (or build from source below).
+2. To build from source:
    ```bash
    git clone https://github.com/richiesamlie/DriveReply.git
    ```
-2. Open the directory `DriveReply` in **Android Studio**.
-3. Sync Gradle and build the project.
-4. Deploy the debug build to your physical device or a Play Services-supported emulator.
+3. Open the directory `DriveReply` in **Android Studio**, sync Gradle, and deploy to a physical device or Play Services-supported emulator.
 
 ### Release Versioning
 - CI release tags are published as `v2.0.<run_number>`.

@@ -1,7 +1,288 @@
 <resources>
     <string name="app_name">DriveReply</string>
 
+    <!-- Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_templates">Templates</string>
+    <string name="nav_activity">Activity</string>
+    <string name="action_settings">Settings</string>
+    <string name="action_back">Back</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_save">Save</string>
+    <string name="action_ok">OK</string>
+
+    <!-- Main Screen -->
+    <string name="main_status_offline">Service Offline</string>
+    <string name="main_status_driving">Driving Detected</string>
+    <string name="main_status_monitoring">Monitoring Transitions</string>
+    <string name="main_subtitle_offline">Enable monitoring to start automatic detection.</string>
+    <string name="main_subtitle_driving">Auto-reply is active while you\'re driving.</string>
+    <string name="main_subtitle_monitoring">Monitoring for driving activity.</string>
+    <string name="main_status_icon_cd">Status Icon</string>
+    <string name="main_toggle_service_on_cd">Disable driving monitoring service</string>
+    <string name="main_toggle_service_off_cd">Enable driving monitoring service</string>
+    <string name="main_stat_replies_today">Replies Sent Today</string>
+    <string name="main_stat_active_reply">Active Auto-Reply</string>
+    <string name="main_stat_none">None</string>
+    <string name="main_quick_template_switch">Quick Template Switch</string>
+    <string name="main_readiness_ready">Auto-Reply Ready</string>
+    <string name="main_readiness_not_ready">Auto-Reply Not Ready</string>
+    <string name="main_readiness_all_satisfied">All required conditions are satisfied.</string>
+    <string name="main_readiness_ready_cd">Ready</string>
+    <string name="main_readiness_not_ready_cd">Not ready</string>
+    <string name="main_action_enable_service">Enable Service</string>
+    <string name="main_action_grant_listener">Grant Listener</string>
+    <string name="main_action_rebind_listener">Rebind Listener</string>
+    <string name="main_action_open_templates">Open Templates</string>
+
+    <!-- Readiness Blockers -->
+    <string name="blocker_enable_service">Enable monitoring service</string>
+    <string name="blocker_grant_listener">Notification listener permission is not granted</string>
+    <string name="blocker_connect_listener">Notification listener is not connected</string>
+    <string name="blocker_no_template">No active auto-reply template</string>
+    <string name="blocker_no_supported_app">No supported messaging app installed</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_title">Welcome to DriveReply</string>
+    <string name="onboarding_step_progress">Step %1$d of %2$d</string>
+    <string name="onboarding_welcome_headline">Stay safe while staying connected.</string>
+    <string name="onboarding_welcome_body">DriveReply automatically replies to incoming messages when you\'re driving.</string>
+    <string name="onboarding_permissions_title">Permissions</string>
+    <string name="onboarding_permission_listener">Notification Listener</string>
+    <string name="onboarding_permission_activity">Activity Recognition</string>
+    <string name="onboarding_permission_notifications">Notifications</string>
+    <string name="onboarding_action_open_settings">Open Settings</string>
+    <string name="onboarding_action_grant">Grant</string>
+    <string name="onboarding_status_granted">Granted</string>
+    <string name="onboarding_status_required">Required</string>
+    <string name="onboarding_template_title">Create your auto-reply</string>
+    <string name="onboarding_default_template_name">Driving Reply</string>
+    <string name="onboarding_default_template_body">I\'m currently driving and will reply as soon as it\'s safe.</string>
+    <string name="onboarding_template_name_label">Template Name</string>
+    <string name="onboarding_template_message_label">Message</string>
+    <string name="onboarding_char_count">%1$d characters</string>
+    <string name="onboarding_detection_title">Choose detection mode</string>
+    <string name="onboarding_mode_activity_label">Activity Recognition</string>
+    <string name="onboarding_mode_activity_desc">Auto-detect with motion/activity sensors.</string>
+    <string name="onboarding_mode_bluetooth_label">Bluetooth</string>
+    <string name="onboarding_mode_bluetooth_desc">Select paired car Bluetooth devices in Settings → Automation.</string>
+    <string name="onboarding_mode_manual_label">Manual</string>
+    <string name="onboarding_mode_manual_desc">Service stays ready; toggle driving mode in Settings → Debugging.</string>
+    <string name="onboarding_action_next">Next</string>
+    <string name="onboarding_action_finish">Finish Setup</string>
+
+    <!-- Templates -->
+    <string name="templates_title">Auto-Reply Templates</string>
+    <string name="templates_add_cd">Add Template</string>
+    <string name="templates_active_cd">Active</string>
+    <string name="templates_empty_title">No Templates</string>
+    <string name="templates_empty_body">Create custom messages to automatically reply to incoming message senders.</string>
+    <string name="templates_empty_cta">Create My First Template</string>
+    <string name="templates_delete_title">Delete Template</string>
+    <string name="templates_delete_message">Are you sure you want to delete the template \"%1$s\"?</string>
+    <string name="templates_rule_any_time">Any time</string>
+    <string name="templates_rule_all_contacts">All contacts</string>
+    <string name="templates_rule_any_day">Any day</string>
+    <string name="templates_rule_count">%1$d rules</string>
+    <string name="templates_rule_contacts_plus_all">%1$d contact(s) + All</string>
+    <string name="templates_rule_contacts_only">%1$d contact(s)</string>
+    <string name="templates_rule_scheduled">Scheduled</string>
+
+    <!-- Template Editor -->
+    <string name="edit_template_create_title">Create Template</string>
+    <string name="edit_template_edit_title">Edit Template</string>
+    <string name="edit_template_name_label">Template Name</string>
+    <string name="edit_template_name_placeholder">e.g. Driving, Busy, At Work</string>
+    <string name="edit_template_body_label">Message Auto-Reply</string>
+    <string name="edit_template_body_placeholder">Enter your automatic response message…</string>
+    <string name="edit_template_rules_title">Routing &amp; Schedule Rules</string>
+    <string name="edit_template_rules_subtitle">Optional: pick this template for specific contacts or time windows.</string>
+    <string name="edit_template_add_rule">Add Rule</string>
+    <string name="edit_template_no_rules">No rules configured. This template applies when chosen as the active default.</string>
+    <string name="template_preview_title">Message Preview</string>
+    <string name="template_preview_empty">[Auto-reply message preview]</string>
+    <string name="template_preview_incoming">Are you on your way?</string>
+    <string name="template_preview_time">10:30 AM</string>
+    <string name="edit_template_save_button">Save Template</string>
+    <string name="edit_template_discard_title">Discard changes?</string>
+    <string name="edit_template_discard_message">You have unsaved edits. Leave without saving?</string>
+    <string name="edit_template_discard_confirm">Discard</string>
+    <string name="edit_template_discard_keep">Keep Editing</string>
+    <string name="edit_template_rule_all_day">All day</string>
+    <string name="edit_template_rule_every_day">Every day</string>
+    <string name="edit_template_rule_edit_cd">Edit Rule</string>
+    <string name="edit_template_rule_delete_cd">Delete Rule</string>
+    <string name="edit_template_rule_dialog_add">Add Rule</string>
+    <string name="edit_template_rule_dialog_edit">Edit Rule</string>
+    <string name="edit_template_rule_contact_label">Specific Contact (Optional)</string>
+    <string name="edit_template_rule_contact_placeholder">Leave blank for all contacts</string>
+    <string name="edit_template_rule_days_hint">Active Days (leave unselected for every day)</string>
+    <string name="edit_template_rule_time_window">Active Time Window</string>
+    <string name="edit_template_rule_from">From %1$s</string>
+    <string name="edit_template_rule_to">To %1$s</string>
+    <string name="edit_template_rule_same_time_error">Start and end times cannot be identical.</string>
+    <string name="edit_template_rule_constraint_hint">Specify a contact, select specific days (1–6), or set a time window.</string>
+    <string name="template_rule_duplicate_error">An identical rule already exists for this template.</string>
+    <string name="edit_template_rule_apply">Apply</string>
+    <string name="edit_template_rule_start_time">Start Time</string>
+    <string name="edit_template_rule_end_time">End Time</string>
+
+    <!-- Activity / Reply Log / Analytics -->
+    <string name="activity_title">Activity</string>
+    <string name="activity_tab_log">Log</string>
+    <string name="activity_tab_stats">Stats</string>
+    <string name="activity_clear_history_cd">Clear Reply History</string>
+    <string name="activity_clear_dialog_title">Clear Reply History</string>
+    <string name="activity_clear_dialog_message">Are you sure you want to permanently clear all automatic reply logs? This cannot be undone.</string>
+    <string name="activity_clear_confirm">Clear All</string>
+    <string name="log_retention_indefinite">Logs are kept indefinitely.</string>
+    <string name="log_retention_one_day">Logs are automatically deleted after 1 day.</string>
+    <string name="log_retention_days">Logs are automatically deleted after %1$d days.</string>
+    <string name="log_info_cd">Info</string>
+    <string name="log_empty_title">No Auto-Replies Yet</string>
+    <string name="log_empty_body">When you are driving and receive messages from supported apps, replies will be logged here.</string>
+    <string name="log_auto_replied_using">Auto-Replied using \"%1$s\"</string>
+    <string name="analytics_total_replies">Total Replies</string>
+    <string name="analytics_unique_contacts">Unique Contacts</string>
+    <string name="analytics_last_7_days">Last 7 Days</string>
+    <string name="analytics_last_7_days_subtitle">Auto-replies sent over the last week</string>
+    <string name="analytics_no_weekly_records">No weekly records available</string>
+    <string name="analytics_platform_distribution">Platform Distribution</string>
+    <string name="analytics_platform_distribution_subtitle">Auto-reply volume by messaging application</string>
+    <string name="analytics_no_logs">No messaging logs available yet</string>
+    <string name="analytics_donut_total">Total</string>
+    <string name="analytics_platform_entry">%1$s (%2$d%%)</string>
+
+    <!-- Settings Panes & Home -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_pane_setup_title">Setup &amp; Access</string>
+    <string name="settings_pane_preferences_title">Preferences</string>
+    <string name="settings_pane_automation_title">Automation</string>
+    <string name="settings_pane_reliability_title">Reliability</string>
+    <string name="settings_pane_debugging_title">Debugging</string>
+    <string name="settings_pane_updates_title">Updates &amp; About</string>
+    <string name="settings_home_hint">Choose a category to configure DriveReply.</string>
+    <string name="settings_home_setup_summary">%1$d/%2$d required checks completed</string>
+    <string name="settings_home_preferences_desc">Reply behavior and retention</string>
+    <string name="settings_home_automation_desc">Activity, speed, and Bluetooth triggers</string>
+    <string name="settings_home_reliability_desc">Battery and OEM restrictions</string>
+    <string name="settings_home_debugging_desc">Diagnostics snapshot and logs</string>
+    <string name="settings_home_updates_desc">Version and update checks</string>
+    <string name="settings_no_browser_notice">No browser app found to open link</string>
+
+    <!-- Settings: Setup & Access -->
+    <string name="settings_setup_hint">Grant required access and verify listener health.</string>
+    <string name="settings_setup_ready">Setup Ready</string>
+    <string name="settings_setup_missing_title">Missing Requirements</string>
+    <string name="settings_setup_all_complete">All required checks are complete.</string>
+    <string name="settings_setup_quick_actions">Quick Actions</string>
+    <string name="settings_setup_listener_health_title">Notification Listener Health</string>
+    <string name="settings_setup_listener_health_desc">Permission=%1$b, connected=%2$b</string>
+    <string name="settings_setup_action_rebind">Rebind</string>
+    <string name="settings_setup_action_open_settings">Open Settings</string>
+    <string name="settings_setup_action_refresh">Refresh</string>
+    <string name="settings_setup_permissions">Permissions</string>
+    <string name="settings_perm_status_granted">Status: Granted</string>
+    <string name="settings_perm_status_missing">Status: Missing</string>
+    <string name="settings_perm_action_grant">Grant</string>
+    <string name="settings_perm_activity_title">Activity Recognition</string>
+    <string name="settings_perm_activity_desc">Detects when you are likely in a vehicle.</string>
+    <string name="settings_perm_listener_title">Notification Interceptor</string>
+    <string name="settings_perm_listener_desc">Allows reading notifications and sending inline replies.</string>
+    <string name="settings_perm_notification_title">Notification Permission</string>
+    <string name="settings_perm_notification_desc">Required for foreground service notifications.</string>
+    <string name="settings_perm_battery_title">Battery Optimization Exempt</string>
+    <string name="settings_perm_battery_desc">Improves reliability when app runs in background.</string>
+    <string name="settings_perm_fine_location_title">Fine Location</string>
+    <string name="settings_perm_fine_location_desc">Enables speed-based automatic activation.</string>
+    <string name="settings_perm_bg_location_title">Background Location</string>
+    <string name="settings_perm_bg_location_desc">Needed when speed trigger runs with app in background.</string>
+    <string name="settings_perm_bt_title">Bluetooth Connect</string>
+    <string name="settings_perm_bt_desc">Lets app detect selected car Bluetooth devices.</string>
+    <string name="settings_req_listener_perm">Notification Interceptor permission</string>
+    <string name="settings_req_listener_conn">Notification listener connection</string>
+    <string name="settings_req_notifications">Notification permission</string>
+    <string name="settings_req_battery">Battery optimization exemption</string>
+    <string name="settings_req_activity">Activity Recognition permission</string>
+    <string name="settings_req_fine_location">Fine Location permission</string>
+    <string name="settings_req_bg_location">Background Location permission</string>
+    <string name="settings_req_bt_connect">Bluetooth Connect permission</string>
+    <string name="settings_supported_apps_title">Supported Apps</string>
+    <string name="settings_supported_apps_count">%1$d/%2$d supported apps detected</string>
+    <string name="settings_supported_apps_none">No supported messaging app detected yet.</string>
+    <string name="settings_supported_app_installed_cd">Installed</string>
+    <string name="settings_supported_app_not_installed_cd">Not installed</string>
+
+    <!-- Settings: Preferences -->
+    <string name="settings_prefs_hint">Control reply behavior and data retention.</string>
+    <string name="settings_prefs_group_title">Reply in Group Chats</string>
+    <string name="settings_prefs_group_desc">If disabled, only direct chats receive auto-replies.</string>
+    <string name="settings_prefs_retention_title">History Retention</string>
+    <string name="settings_prefs_retention_desc">Select how long reply logs are kept</string>
+    <string name="settings_prefs_retention_1d">1 Day</string>
+    <string name="settings_prefs_retention_7d">7 Days</string>
+    <string name="settings_prefs_retention_30d">30 Days</string>
+    <string name="settings_prefs_retention_never">Never</string>
+
+    <!-- Settings: Automation -->
+    <string name="settings_auto_hint">Configure automatic driving-mode triggers.</string>
+    <string name="settings_auto_activity_title">Activity Recognition Trigger</string>
+    <string name="settings_auto_activity_desc">Auto-detect vehicle entry and exit via motion sensors.</string>
+    <string name="settings_auto_speed_title">Speed-Based Auto-Start</string>
+    <string name="settings_auto_speed_off">Current threshold: Off</string>
+    <string name="settings_auto_speed_kmh">Current threshold: %1$d km/h</string>
+    <string name="settings_auto_speed_chip_off">Off</string>
+    <string name="settings_auto_speed_chip_kmh">%1$d km/h</string>
+    <string name="settings_auto_speed_perm_warning">Speed trigger is active, but Fine and Background Location permissions are required for background detection.</string>
+    <string name="settings_auto_speed_grant_fine">Grant Fine Location</string>
+    <string name="settings_auto_speed_grant_bg">Grant Background Location</string>
+    <string name="settings_auto_bt_title">Car Bluetooth Triggers</string>
+    <string name="settings_auto_bt_desc">Select paired devices</string>
+    <string name="settings_auto_bt_perm_required">Bluetooth Connect permission is required to list paired car devices.</string>
+    <string name="settings_auto_bt_perm_button">Grant Bluetooth Permission</string>
+    <string name="settings_auto_bt_empty">No paired Bluetooth devices found.</string>
+    <string name="settings_auto_bt_unknown_device">Unknown Device</string>
+    <string name="settings_auto_bt_battery_note">Tip: exempt DriveReply from battery optimization in Reliability so Bluetooth triggers wake reliably in the background.</string>
+
+    <!-- Settings: Reliability -->
+    <string name="settings_reliability_hint">Mitigate background restrictions on your device.</string>
+    <string name="settings_reliability_battery_title">Battery Optimization</string>
+    <string name="settings_reliability_battery_exempt">Exempted</string>
+    <string name="settings_reliability_battery_open">Open exemption request</string>
+    <string name="settings_reliability_battery_done">Done</string>
+    <string name="settings_reliability_action_open">Open</string>
+    <string name="settings_reliability_oem_title">OEM Restrictions</string>
+    <string name="settings_reliability_oem_desc">Open dontkillmyapp.com guidance</string>
+
+    <!-- Settings: Debugging -->
+    <string name="settings_debug_hint">Generate diagnostics and capture logs for support.</string>
+    <string name="settings_debug_logs_toggle_title">Enable Debug Logs</string>
+    <string name="settings_debug_logs_toggle_desc">Capture detailed events for troubleshooting.</string>
+    <string name="settings_debug_sim_title">Simulate Driving</string>
+    <string name="settings_debug_sim_desc_enabled">Use manual simulation for testing without moving.</string>
+    <string name="settings_debug_sim_desc_disabled">Enable the monitoring service first to simulate driving.</string>
+    <string name="settings_debug_snapshot_title">Quick Diagnostics Snapshot</string>
+    <string name="settings_debug_snapshot_desc">Copy compact status for support</string>
+    <string name="settings_debug_snapshot_placeholder">Tap Copy Snapshot to generate a compact status report for support.</string>
+    <string name="settings_debug_copy_snapshot">Copy Snapshot</string>
+    <string name="settings_debug_logs_title">Debug Logs</string>
+    <string name="settings_debug_logs_desc">Copy or clear event logs</string>
+    <string name="settings_debug_logs_empty">No debug logs yet. Reproduce the issue, then return here and tap Copy Logs.</string>
+    <string name="settings_debug_copy_logs">Copy Logs</string>
+    <string name="settings_debug_clear_logs">Clear Logs</string>
+    <string name="settings_debug_copied_logs">Logs copied to clipboard</string>
+    <string name="settings_debug_copied_snapshot">Diagnostics copied to clipboard</string>
+
     <!-- Updates pane -->
+    <string name="settings_updates_hint">Check GitHub releases and view installed version details.</string>
+    <string name="settings_updates_card_title">GitHub Update Check</string>
+    <string name="settings_updates_installed">Installed %1$s</string>
+    <string name="settings_updates_latest">Latest: %1$s</string>
+    <string name="settings_updates_not_checked">Not checked yet</string>
+    <string name="settings_updates_about_title">About</string>
+    <string name="settings_updates_about_desc">DriveReply Auto-Assistant\nVersion %1$s</string>
     <string name="updates_check_button">Check for updates</string>
     <string name="updates_check_button_busy">Checking…</string>
     <string name="updates_download_install_button">Download &amp; install</string>
@@ -9,6 +290,7 @@
     <string name="updates_install_in_progress">Downloading update…</string>
     <string name="updates_install_pending_signature">Verifying update signature…</string>
     <string name="updates_install_signature_mismatch">Update refused: signing certificate does not match this installation.</string>
+    <string name="updates_install_checksum_mismatch">Update refused: SHA-256 checksum does not match release SHA256SUMS.txt.</string>
     <string name="updates_install_no_activity">No app found to install the update.</string>
     <string name="updates_status_up_to_date">You are on the latest version.</string>
     <string name="updates_status_update_available">New version available.</string>
@@ -19,4 +301,6 @@
     <string name="updates_channel_name">App updates</string>
     <string name="updates_channel_description">Drives the seamless in-app update download.</string>
     <string name="updates_notification_title">Downloading DriveReply %1$s</string>
+    <string name="updates_notification_ready_title">DriveReply %1$s ready to install</string>
+    <string name="updates_notification_ready_text">Tap to open Updates and install.</string>
 </resources>
