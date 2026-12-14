@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.drivereply.app.DriveReplyApplication
+import com.drivereply.app.R
 import com.drivereply.app.data.MessageTemplate
 import com.drivereply.app.service.DriveReplyService
 import com.drivereply.app.service.SupportedMessagingPackages
@@ -13,15 +14,18 @@ import com.drivereply.app.service.WhatsAppNotificationListener
 import com.drivereply.app.util.DebugEventLogger
 import com.drivereply.app.util.PermissionHelper
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Calendar
+import java.time.LocalDate
+import java.time.ZoneId
 
 data class MainUiState(
     val isServiceEnabled: Boolean = false,
@@ -68,22 +72,22 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
 
     private val _permissionState = MutableStateFlow(PermissionSnapshot())
     val permissionState: StateFlow<PermissionSnapshot> = _permissionState.asStateFlow()
+    private val _todayStartMs = MutableStateFlow(computeTodayStartMs())
     private var lastListenerRebindAttemptMs: Long = 0
 
-    private val todayStartMs: Long
-        get() = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
+    private fun computeTodayStartMs(): Long =
+        LocalDate.now()
+            .atStartOfDay(ZoneId.systemDefault())
+            .toInstant()
+            .toEpochMilli()
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     private val coreState: StateFlow<MainCoreState> = combine(
         preferencesManager.isServiceEnabled,
         DriveReplyService.isDriving,
         WhatsAppNotificationListener.isListenerConnected,
         messageTemplateDao.getActive(),
-        replyLogDao.countSince(todayStartMs)
+        _todayStartMs.flatMapLatest { replyLogDao.countSince(it) }
     ) { enabled, driving, listenerConnected, activeTemplate, todayCount ->
         MainCoreState(
             isServiceEnabled = enabled,
@@ -133,6 +137,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MainUiState())
 
     fun refreshPermissions() {
+        _todayStartMs.value = computeTodayStartMs()
         val context = getApplication<Application>()
         viewModelScope.launch {
             val snapshot = withContext(Dispatchers.IO) {
@@ -148,6 +153,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
                 )
             }
             _permissionState.value = snapshot
+            DriveReplyService.requestTriggerSync()
             val listenerConnected = WhatsAppNotificationListener.isListenerConnected.value
             val appDetectionSummary = snapshot.supportedAppDetections.joinToString(",") {
                 "${it.label}=${it.isInstalled}"
@@ -177,19 +183,6 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
                 DriveReplyService.stop(context)
                 DebugEventLogger.log(TAG, "Service toggle OFF by user")
             }
-        }
-    }
-
-    fun toggleDrivingState() {
-        if (uiState.value.isServiceEnabled) {
-            val nextDriving = !uiState.value.isDriving
-            DriveReplyService.setDrivingState(
-                nextDriving,
-                DriveReplyService.DrivingStateSource.MANUAL_SIMULATION
-            )
-            DebugEventLogger.log(TAG, "Manual simulation toggled -> $nextDriving")
-        } else {
-            DebugEventLogger.log(TAG, "Manual simulation tap ignored because service is OFF")
         }
     }
 
@@ -261,20 +254,20 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     ): List<String> {
         val blockers = mutableListOf<String>()
         if (!core.isServiceEnabled) {
-            blockers.add("Enable monitoring service")
+            blockers.add(app.getString(R.string.blocker_enable_service))
         }
         if (!permissions.notificationListener) {
-            blockers.add("Notification listener permission is not granted")
+            blockers.add(app.getString(R.string.blocker_grant_listener))
         }
         if (!core.isNotificationListenerConnected) {
-            blockers.add("Notification listener is not connected")
+            blockers.add(app.getString(R.string.blocker_connect_listener))
         }
         if (core.activeTemplate == null) {
-            blockers.add("No active auto-reply template")
+            blockers.add(app.getString(R.string.blocker_no_template))
         }
         val hasInstalledSupportedApp = permissions.supportedAppDetections.any { it.isInstalled }
         if (!hasInstalledSupportedApp) {
-            blockers.add("No supported messaging app installed")
+            blockers.add(app.getString(R.string.blocker_no_supported_app))
         }
         return blockers
     }

@@ -26,6 +26,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -36,6 +39,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.drivereply.app.R
 import com.drivereply.app.Settings
 import com.drivereply.app.Templates
 
@@ -63,8 +67,6 @@ fun MainScreen(
         uiState = uiState,
         modifier = modifier,
         onToggleService = { viewModel.toggleService(it) },
-        onToggleDriving = { viewModel.toggleDrivingState() },
-        onDismissBlocker = {},
         onItemClick = onItemClick,
         onSelectTemplate = { viewModel.setActiveTemplate(it) },
         onGrantListenerAccess = { viewModel.openNotificationListenerSettings() },
@@ -78,8 +80,6 @@ fun MainScreenContent(
     uiState: MainUiState,
     modifier: Modifier = Modifier,
     onToggleService: (Boolean) -> Unit = {},
-    onToggleDriving: (Boolean) -> Unit = {},
-    onDismissBlocker: (String) -> Unit = {},
     onItemClick: (Any) -> Unit = {},
     onSelectTemplate: (String) -> Unit = {},
     onGrantListenerAccess: () -> Unit = {},
@@ -90,7 +90,7 @@ fun MainScreenContent(
             TopAppBar(
                 title = {
                     Text(
-                        "DriveReply",
+                        stringResource(R.string.app_name),
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.primary
@@ -100,7 +100,7 @@ fun MainScreenContent(
                     IconButton(onClick = { onItemClick(Settings) }) {
                         Icon(
                             imageVector = Icons.Default.Settings,
-                            contentDescription = "Settings",
+                            contentDescription = stringResource(R.string.action_settings),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -133,14 +133,14 @@ fun MainScreenContent(
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 StatCard(
-                    title = "Replies Sent Today",
+                    title = stringResource(R.string.main_stat_replies_today),
                     value = uiState.repliesToday.toString(),
                     icon = Icons.AutoMirrored.Filled.Chat,
                     modifier = Modifier.weight(1f)
                 )
                 StatCard(
-                    title = "Active Auto-Reply",
-                    value = uiState.activeTemplate?.name ?: "None",
+                    title = stringResource(R.string.main_stat_active_reply),
+                    value = uiState.activeTemplate?.name ?: stringResource(R.string.main_stat_none),
                     icon = Icons.Default.Description,
                     modifier = Modifier.weight(1f)
                 )
@@ -149,7 +149,7 @@ fun MainScreenContent(
             if (uiState.templates.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Quick Template Switch",
+                        text = stringResource(R.string.main_quick_template_switch),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
@@ -230,11 +230,15 @@ fun ReadinessCard(
             ) {
                 Icon(
                     imageVector = if (isReady) Icons.Default.CheckCircle else Icons.Default.Warning,
-                    contentDescription = if (isReady) "Ready" else "Not ready",
+                    contentDescription = stringResource(
+                        if (isReady) R.string.main_readiness_ready_cd else R.string.main_readiness_not_ready_cd
+                    ),
                     tint = contentColor
                 )
                 Text(
-                    text = if (isReady) "Auto-Reply Ready" else "Auto-Reply Not Ready",
+                    text = stringResource(
+                        if (isReady) R.string.main_readiness_ready else R.string.main_readiness_not_ready
+                    ),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = contentColor
@@ -243,7 +247,7 @@ fun ReadinessCard(
 
             if (isReady) {
                 Text(
-                    text = "All required conditions are satisfied.",
+                    text = stringResource(R.string.main_readiness_all_satisfied),
                     style = MaterialTheme.typography.bodySmall,
                     color = contentColor
                 )
@@ -261,22 +265,22 @@ fun ReadinessCard(
                 ) {
                     if (showEnableService) {
                         OutlinedButton(onClick = onEnableService, shape = RoundedCornerShape(12.dp)) {
-                            Text("Enable Service", fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.main_action_enable_service), fontWeight = FontWeight.Bold)
                         }
                     }
                     if (showGrantListenerAccess) {
                         OutlinedButton(onClick = onGrantListenerAccess, shape = RoundedCornerShape(12.dp)) {
-                            Text("Grant Listener", fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.main_action_grant_listener), fontWeight = FontWeight.Bold)
                         }
                     }
                     if (showRebindListener) {
                         OutlinedButton(onClick = onRebindListener, shape = RoundedCornerShape(12.dp)) {
-                            Text("Rebind Listener", fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.main_action_rebind_listener), fontWeight = FontWeight.Bold)
                         }
                     }
                     if (showOpenTemplates) {
                         OutlinedButton(onClick = onOpenTemplates, shape = RoundedCornerShape(12.dp)) {
-                            Text("Open Templates", fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.main_action_open_templates), fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -332,16 +336,19 @@ fun StatusCard(
     }
 
     val statusText = when {
-        !isServiceEnabled -> "Service Offline"
-        isDriving -> "Driving Detected"
-        else -> "Monitoring Transitions"
+        !isServiceEnabled -> stringResource(R.string.main_status_offline)
+        isDriving -> stringResource(R.string.main_status_driving)
+        else -> stringResource(R.string.main_status_monitoring)
     }
 
     val subtitleText = when {
-        !isServiceEnabled -> "Enable monitoring to start automatic detection."
-        isDriving -> "Auto-reply is active while you're driving."
-        else -> "Monitoring for driving activity."
+        !isServiceEnabled -> stringResource(R.string.main_subtitle_offline)
+        isDriving -> stringResource(R.string.main_subtitle_driving)
+        else -> stringResource(R.string.main_subtitle_monitoring)
     }
+    val toggleDescription = stringResource(
+        if (isServiceEnabled) R.string.main_toggle_service_on_cd else R.string.main_toggle_service_off_cd
+    )
 
     Card(
         shape = RoundedCornerShape(32.dp),
@@ -375,7 +382,7 @@ fun StatusCard(
                 ) {
                     Icon(
                         imageVector = statusIcon,
-                        contentDescription = "Status Icon",
+                        contentDescription = stringResource(R.string.main_status_icon_cd),
                         tint = Color.White,
                         modifier = Modifier.size(36.dp)
                     )
@@ -399,6 +406,7 @@ fun StatusCard(
                 Switch(
                     checked = isServiceEnabled,
                     onCheckedChange = onToggleService,
+                    modifier = Modifier.semantics { contentDescription = toggleDescription },
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = Color.White,
                         checkedTrackColor = Color.White.copy(alpha = 0.45f),

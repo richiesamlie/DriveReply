@@ -118,4 +118,32 @@ class DrivingStateControllerTest {
         DriveReplyService.setDrivingState(false, DrivingStateSource.MANUAL_SIMULATION, nowMs = 80_000L)
         assertFalse(DriveReplyService.isManualSimulationActive.value)
     }
+
+    @Test
+    fun syncSelectedBluetoothDevices_dropsUnselectedDevicesAndStopsDrivingWhenEmpty() {
+        DriveReplyService.onBluetoothDeviceConnected("AA:BB:CC:11:22:33")
+        DriveReplyService.onBluetoothDeviceConnected("AA:BB:CC:44:55:66")
+        assertTrue(DriveReplyService.isDriving.value)
+
+        // Keeping one connected device keeps Bluetooth driving active
+        DriveReplyService.syncSelectedBluetoothDevices(setOf("AA:BB:CC:44:55:66"))
+        assertTrue(DriveReplyService.isDriving.value)
+
+        // Removing the last connected device from selection stops Bluetooth driving immediately
+        DriveReplyService.syncSelectedBluetoothDevices(emptySet())
+        assertFalse(DriveReplyService.isDriving.value)
+    }
+
+    @Test
+    fun recordExternalReplyTimestamp_enforcesCooldownWindowAndExpiresCleanly() {
+        val key = "com.whatsapp|contact:alice"
+        val t0 = 1_000_000L
+
+        DriveReplyService.recordExternalReplyTimestamp(key, t0)
+        assertTrue(DriveReplyService.hasRepliedToConversation(key, t0 + 60_000L))
+
+        val expiredAt = t0 + DriveReplyService.CONVERSATION_COOLDOWN_MS + 1L
+        assertFalse(DriveReplyService.hasRepliedToConversation(key, expiredAt))
+        assertTrue(DriveReplyService.markConversationReplied(key, expiredAt))
+    }
 }

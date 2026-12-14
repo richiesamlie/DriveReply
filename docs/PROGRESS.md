@@ -1,6 +1,6 @@
 # DriveReply Progress Log
 
-Last updated: November 25, 2026
+Last updated: December 14, 2026
 
 ## Summary
 
@@ -21,9 +21,14 @@ This log tracks delivered work against the roadmap phases in `docs/ROADMAP.md`.
 - Hardened notification listener behavior, delayed watchdog rebind recovery, and Android 14/15 `specialUse|location` foreground service compliance.
 - Added `MessagingStyle` + `EXTRA_SELF_DISPLAY_NAME` self-message guard, conversation-level dedupe, and cross-session cooldown for replies.
 - Centralized multi-trigger driving state (`ACTIVITY_RECOGNITION`, `BLUETOOTH`, `GPS_SPEED`, `MANUAL_SIMULATION`) and 2-minute exit debounce in `DriveReplyService`.
-- Upgraded Room DB to v4 with synchronous default template prepopulation, indexed queries, case-insensitive contact rule matching, and automatic log retention pruning.
+- Upgraded Room DB to v5 (`MIGRATION_4_5` `ON DELETE CASCADE`, `exportSchema = true`) with synchronous default template prepopulation, indexed queries, case-insensitive contact rule matching, and automatic log retention pruning.
 
-### Diagnostics and Debugging
+### Hardening, Refactoring & Test Expansion
+
+- Fixed permission-grant trigger re-sync in `DriveReplyService`, Bluetooth selection pruning + active profile probing, `ActivityTransitionReceiver` service start on `IN_VEHICLE ENTER`, `extractContactName` WhatsApp group detection, persisted cooldown fallback, and midnight-safe Home/Analytics date boundaries.
+- Hoisted in-app APK update lifecycle into application-scoped `AppUpdateController` with `SHA256SUMS.txt` verification and dismissible ready-to-install notifications.
+- Split monolithic Settings screen/ViewModel into focused pane files and ViewModels, added dynamic setup requirement evaluation + inline speed/Bluetooth guidance, surfaced app badges in Reply Log, and centralized UI copy in `strings.xml`.
+- Enabled Room schema export (`5.json`) and added Robolectric + `room-testing` unit tests covering Room `v1 → v5` migrations, real Android `Notification`/`MessagingStyle` payloads, `SHA256SUMS.txt` verification, and setup requirement rules.
 
 - Added opt-in in-app debug log ring buffer (`MAX_ENTRIES = 500`, disabled by default for privacy, auto-cleared on disable) with PII redaction, viewer, copy, and clear actions.
 - Added quick diagnostics snapshot export in Settings → Debugging.

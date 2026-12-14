@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -19,34 +20,13 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.drivereply.app.data.ReplyLogEntry
+import com.drivereply.app.R
 import com.drivereply.app.service.SupportedMessagingPackages
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun AnalyticsScreen(
-    modifier: Modifier = Modifier,
-    viewModel: AnalyticsViewModel = viewModel()
-) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Activity Stats", fontWeight = FontWeight.Bold) },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
-            )
-        },
-        modifier = modifier
-    ) { paddingValues ->
-        AnalyticsPanel(
-            modifier = Modifier.padding(paddingValues),
-            viewModel = viewModel
-        )
-    }
-}
 
 @Composable
 fun AnalyticsPanel(
@@ -54,6 +34,17 @@ fun AnalyticsPanel(
     viewModel: AnalyticsViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshDate()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     AnalyticsContent(
         totalReplies = uiState.totalReplies,
@@ -85,13 +76,13 @@ fun AnalyticsContent(
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 StatCard(
-                    title = "Total Replies",
+                    title = stringResource(R.string.analytics_total_replies),
                     value = "$totalReplies",
                     icon = "💬",
                     modifier = Modifier.weight(1f)
                 )
                 StatCard(
-                    title = "Unique Contacts",
+                    title = stringResource(R.string.analytics_unique_contacts),
                     value = "$uniqueContacts",
                     icon = "👤",
                     modifier = Modifier.weight(1f)
@@ -113,13 +104,13 @@ fun AnalyticsContent(
                         .padding(20.dp)
                 ) {
                     Text(
-                        text = "Last 7 Days",
+                        text = stringResource(R.string.analytics_last_7_days),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Auto-replies sent over the last week",
+                        text = stringResource(R.string.analytics_last_7_days_subtitle),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -136,7 +127,7 @@ fun AnalyticsContent(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "No weekly records available",
+                                text = stringResource(R.string.analytics_no_weekly_records),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -160,13 +151,13 @@ fun AnalyticsContent(
                         .padding(20.dp)
                 ) {
                     Text(
-                        text = "Platform Distribution",
+                        text = stringResource(R.string.analytics_platform_distribution),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Auto-reply volume by messaging application",
+                        text = stringResource(R.string.analytics_platform_distribution_subtitle),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -183,7 +174,7 @@ fun AnalyticsContent(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "No messaging logs available yet",
+                                text = stringResource(R.string.analytics_no_logs),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -457,7 +448,7 @@ fun DonutChart(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "Total",
+                    text = stringResource(R.string.analytics_donut_total),
                     style = MaterialTheme.typography.bodySmall,
                     fontSize = 10.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -482,7 +473,7 @@ fun DonutChart(
                             .background(slice.color, RoundedCornerShape(4.dp))
                     )
                     Text(
-                        text = "${slice.appName} ($percentage%)",
+                        text = stringResource(R.string.analytics_platform_entry, slice.appName, percentage),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface,

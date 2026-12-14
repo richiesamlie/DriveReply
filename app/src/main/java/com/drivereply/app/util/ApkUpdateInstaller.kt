@@ -89,6 +89,8 @@ class ApkUpdateInstaller internal constructor(
         url: String,
         targetTag: String,
         channelId: String = DEFAULT_CHANNEL_ID,
+        expectedAssetName: String? = null,
+        checksumsUrl: String? = null,
     ): Flow<UpdateEvent> = flow<UpdateEvent> {
         val safeTag = sanitizeTag(targetTag)
         val canonicalUpdatesDir = updatesDir.canonicalFile
@@ -120,6 +122,8 @@ class ApkUpdateInstaller internal constructor(
                     targetFile = targetFile,
                     channelId = channelId,
                     targetTag = safeTag,
+                    expectedAssetName = expectedAssetName,
+                    checksumsUrl = checksumsUrl,
                     publish = { event -> emit(event) },
                 )
                 when (outcome) {
@@ -188,6 +192,8 @@ class ApkUpdateInstaller internal constructor(
         targetFile: File,
         channelId: String,
         targetTag: String,
+        expectedAssetName: String? = null,
+        checksumsUrl: String? = null,
         publish: suspend (UpdateEvent) -> Unit,
     ): DownloadOnceOutcome {
         val conn = transport.open(url)
@@ -216,6 +222,7 @@ class ApkUpdateInstaller internal constructor(
                     UpdateError.Io("APK size ($totalBytes bytes) exceeds limit ($MAX_APK_BYTES bytes)")
                 )
             }
+            val sha256Digest = MessageDigest.getInstance("SHA-256")
             conn.inputStream.use { input ->
                 FileOutputStream(partFile).use { output ->
                     val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
@@ -234,6 +241,7 @@ class ApkUpdateInstaller internal constructor(
                                 UpdateError.Io("APK download exceeded maximum allowed size ($MAX_APK_BYTES bytes)")
                             )
                         }
+                        sha256Digest.update(buffer, 0, read)
                         output.write(buffer, 0, read)
                         if (totalBytes != null) {
                             val percent = ((written * 100L) / totalBytes).toInt().coerceIn(0, 100)
@@ -255,6 +263,22 @@ class ApkUpdateInstaller internal constructor(
             }
             publish(UpdateEvent.Verifying(targetFile))
             notifier.onVerifying(channelId, targetTag)
+
+            // Gate #0: verify SHA-256 against SHA256SUMS.txt when available from the release.
+            if (!checksumsUrl.isNullOrBlank()) {
+                val actualSha256Hex = sha256Digest.digest().joinToString(separator = "") { "%02x".format(it) }
+                val assetName = expectedAssetName?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: "DriveReply-$targetTag-release.apk"
+                val checksumFailure = verifySha256Sums(
+                    checksumsUrl = checksumsUrl,
+                    assetName = assetName,
+                    actualSha256Hex = actualSha256Hex,
+                )
+                if (checksumFailure != null) {
+                    partFile.delete()
+                    return checksumFailure
+                }
+            }
 
             // Gate #1: parse the downloaded APK manifest from partFile before exposing as .apk.
             val inspection = archiveInspector.inspectDownloadedApk(partFile).getOrElse { e ->
@@ -331,6 +355,64 @@ class ApkUpdateInstaller internal constructor(
         }
     }
 
+    private suspend fun verifySha256Sums(
+        checksumsUrl: String,
+        assetName: String,
+        actualSha256Hex: String,
+    ): DownloadOnceOutcome? {
+        val conn = transport.open(checksumsUrl)
+        try {
+            currentConnection = conn
+            val responseCode = conn.responseCode
+            if (responseCode !in 200..299) {
+                return if (responseCode in 300..399 ||
+                    (responseCode in 400..499 && responseCode != 408 && responseCode != 429)
+                ) {
+                    DownloadOnceOutcome.PermanentFailure(UpdateError.HttpStatus(responseCode))
+                } else {
+                    DownloadOnceOutcome.TransientFailure(IOException("Checksum fetch HTTP $responseCode"))
+                }
+            }
+
+            val body = conn.inputStream.use { input ->
+                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                val out = java.io.ByteArrayOutputStream()
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val read = input.read(buffer)
+                    if (read == -1) break
+                    if (out.size().toLong() + read > MAX_CHECKSUMS_BYTES) {
+                        return DownloadOnceOutcome.PermanentFailure(
+                            UpdateError.Io("SHA256SUMS.txt exceeds maximum allowed size ($MAX_CHECKSUMS_BYTES bytes)")
+                        )
+                    }
+                    out.write(buffer, 0, read)
+                }
+                out.toString(Charsets.UTF_8.name())
+            }
+
+            val expectedHex = GitHubReleaseChecker.parseExpectedSha256(body, assetName)
+                ?: return DownloadOnceOutcome.PermanentFailure(
+                    UpdateError.Unknown("SHA256SUMS.txt did not contain a checksum for $assetName")
+                )
+
+            val matches = MessageDigest.isEqual(
+                expectedHex.toByteArray(Charsets.UTF_8),
+                actualSha256Hex.lowercase().toByteArray(Charsets.UTF_8),
+            )
+            return if (matches) {
+                null
+            } else {
+                DownloadOnceOutcome.PermanentFailure(
+                    UpdateError.ChecksumMismatch(expectedSha256 = expectedHex, actualSha256 = actualSha256Hex)
+                )
+            }
+        } finally {
+            currentConnection = null
+            conn.disconnect()
+        }
+    }
+
     /**
      * Fire the system install intent for [apk]. The user sees the standard
      * Android install confirmation dialog; the update is *not* silent.
@@ -371,6 +453,7 @@ class ApkUpdateInstaller internal constructor(
         }
         return try {
             context.startActivity(intent)
+            NotificationManagerCompat.from(context).cancel(DEFAULT_NOTIFICATION_ID)
             Result.success(Unit)
         } catch (e: ActivityNotFoundException) {
             Result.failure(
@@ -451,6 +534,8 @@ class ApkUpdateInstaller internal constructor(
         data class PermissionDenied(override val message: String) : UpdateError(message)
         data class SignatureMismatch(val verifier: String) :
             UpdateError("Signing certificate mismatch (verifier=$verifier)")
+        data class ChecksumMismatch(val expectedSha256: String, val actualSha256: String) :
+            UpdateError("Downloaded APK checksum mismatch")
         data class Downgrade(val downloaded: Long, val installed: Long) :
             UpdateError("Refusing to install older build: downloaded=$downloaded, installed=$installed") {
             constructor(downloaded: Int, installed: Int) : this(downloaded.toLong(), installed.toLong())
@@ -679,10 +764,34 @@ class ApkUpdateInstaller internal constructor(
             post(n)
         }
 
+        @SuppressLint("MissingPermission")
         override fun onReady(channelId: String, targetTag: String, certificateSha256: String) {
-            // The system install dialog takes over from here; dismiss ours
-            // so we don't leave an ongoing notification pinned.
-            manager.cancel(DEFAULT_NOTIFICATION_ID)
+            if (!canPost()) {
+                manager.cancel(DEFAULT_NOTIFICATION_ID)
+                return
+            }
+            ensureChannel(channelId)
+            val contentIntent = PendingIntent.getActivity(
+                context,
+                0,
+                Intent(context, MainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    putExtra(EXTRA_OPEN_UPDATES, true)
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val n = NotificationCompat.Builder(context, channelId)
+                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle(context.getString(R.string.updates_notification_ready_title, targetTag))
+                .setContentText(context.getString(R.string.updates_notification_ready_text))
+                .setContentIntent(contentIntent)
+                .setOngoing(false)
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setProgress(0, 0, false)
+                .build()
+            post(n)
         }
 
         override fun onFailed(channelId: String, targetTag: String, reason: String) {
@@ -731,6 +840,7 @@ class ApkUpdateInstaller internal constructor(
         const val DEFAULT_NOTIFICATION_ID = 4701
         const val EXTRA_OPEN_UPDATES = "com.drivereply.app.extra.OPEN_UPDATES"
         const val MAX_APK_BYTES: Long = 100L * 1024L * 1024L
+        const val MAX_CHECKSUMS_BYTES: Long = 64L * 1024L
 
         /**
          * Maximum number of download attempts before we surface a

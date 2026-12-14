@@ -183,4 +183,29 @@ class GitHubReleaseCheckerTest {
         assertTrue(GitHubReleaseChecker.compareVersionTags("v2.0.50-rc1", "v2.0.50") < 0)
         assertEquals(0, GitHubReleaseChecker.compareVersionTags("v2.0.50-beta", "v2.0.50-beta"))
     }
+
+    @Test
+    fun parseExpectedSha256_handlesStandardBinaryPrefixAndMalformedLines() {
+        val hexA = "A".repeat(64)
+        val hexB = "0123456789abcdef".repeat(4)
+        val body = """
+            # comment line
+            not-a-valid-line
+            $hexA  ./DriveReply-v2.0.52-release.apk
+            $hexB *other-file.apk
+        """.trimIndent()
+
+        assertEquals(
+            hexA.lowercase(),
+            GitHubReleaseChecker.parseExpectedSha256(body, "DriveReply-v2.0.52-release.apk")
+        )
+        assertEquals(
+            hexB,
+            GitHubReleaseChecker.parseExpectedSha256(body, "other-file.apk")
+        )
+        assertEquals(
+            null,
+            GitHubReleaseChecker.parseExpectedSha256(body, "missing.apk")
+        )
+    }
 }

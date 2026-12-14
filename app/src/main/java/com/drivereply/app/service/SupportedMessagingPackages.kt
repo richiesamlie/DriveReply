@@ -25,4 +25,7 @@ object SupportedMessagingPackages {
         .toSet()
 
     fun contains(packageName: String): Boolean = packageName in supportedPackages
+
+    fun labelFor(packageName: String): String =
+        supportedApps.firstOrNull { it.packageName == packageName }?.label ?: packageName
 }

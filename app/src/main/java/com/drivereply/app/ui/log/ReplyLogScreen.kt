@@ -7,83 +7,22 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.drivereply.app.R
 import com.drivereply.app.data.ReplyLogEntry
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ReplyLogScreen(
-    modifier: Modifier = Modifier,
-    viewModel: ReplyLogViewModel = viewModel()
-) {
-    val logs by viewModel.logs.collectAsStateWithLifecycle()
-    val retentionDays by viewModel.logRetentionDays.collectAsStateWithLifecycle()
-    var showClearDialog by remember { mutableStateOf(false) }
-
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Reply History", fontWeight = FontWeight.Bold) },
-                actions = {
-                    if (logs.isNotEmpty()) {
-                        IconButton(onClick = { showClearDialog = true }) {
-                            Icon(
-                                imageVector = Icons.Default.Delete,
-                                contentDescription = "Clear Logs",
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
-            )
-        },
-        modifier = modifier
-    ) { paddingValues ->
-        ReplyLogContent(
-            logs = logs,
-            retentionDays = retentionDays,
-            contentPadding = paddingValues
-        )
-    }
-
-    // Clear Logs Confirmation Dialog
-    if (showClearDialog) {
-        AlertDialog(
-            onDismissRequest = { showClearDialog = false },
-            title = { Text("Clear Reply History") },
-            text = { Text("Are you sure you want to permanently clear all automatic reply logs? This cannot be undone.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.clearLogs()
-                        showClearDialog = false
-                    }
-                ) {
-                    Text("Clear All", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearDialog = false }) {
-                    Text("Cancel")
-                }
-            }
-        )
-    }
-}
+import com.drivereply.app.service.SupportedMessagingPackages
 
 @Composable
 fun ReplyLogPanel(
@@ -113,9 +52,9 @@ fun ReplyLogContent(
     ) {
         // Retention Info Bar
         val retentionText = when {
-            retentionDays < 0 -> "Logs are kept indefinitely."
-            retentionDays == 1 -> "Logs are automatically deleted after 1 day."
-            else -> "Logs are automatically deleted after $retentionDays days."
+            retentionDays < 0 -> stringResource(R.string.log_retention_indefinite)
+            retentionDays == 1 -> stringResource(R.string.log_retention_one_day)
+            else -> stringResource(R.string.log_retention_days, retentionDays)
         }
 
         Card(
@@ -134,7 +73,7 @@ fun ReplyLogContent(
             ) {
                 Icon(
                     imageVector = Icons.Default.Info,
-                    contentDescription = "Info",
+                    contentDescription = stringResource(R.string.log_info_cd),
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(20.dp)
                 )
@@ -163,17 +102,17 @@ fun ReplyLogContent(
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
-                        text = "No Auto-Replies Yet",
+                        text = stringResource(R.string.log_empty_title),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "When you are driving and receive WhatsApp messages, replies will be logged here.",
+                        text = stringResource(R.string.log_empty_body),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        textAlign = TextAlign.Center
                     )
                 }
             }
@@ -201,6 +140,8 @@ fun ReplyLogCard(log: ReplyLogEntry) {
         DateUtils.MINUTE_IN_MILLIS,
         DateUtils.FORMAT_ABBREV_RELATIVE
     ).toString()
+
+    val appLabel = SupportedMessagingPackages.labelFor(log.packageName)
 
     Card(
         shape = RoundedCornerShape(20.dp),
@@ -264,15 +205,33 @@ fun ReplyLogCard(log: ReplyLogEntry) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Auto-Replied using \"${log.templateName}\"",
+                            text = stringResource(R.string.log_auto_replied_using, log.templateName),
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
-                            fontSize = 11.sp
+                            fontSize = 11.sp,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
+                        ) {
+                            Text(
+                                text = appLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(

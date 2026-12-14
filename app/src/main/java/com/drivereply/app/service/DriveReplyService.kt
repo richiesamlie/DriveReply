@@ -6,6 +6,9 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -33,6 +36,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -102,6 +106,11 @@ class DriveReplyService : Service() {
 
         private val _repliedContacts: MutableSet<String> = ConcurrentHashMap.newKeySet()
         private val _lastReplyTimestampByConversation = ConcurrentHashMap<String, Long>()
+        private val _triggerSyncRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+        fun requestTriggerSync() {
+            _triggerSyncRequests.tryEmit(Unit)
+        }
 
         fun hasRepliedToConversation(
             dedupeKey: String,
@@ -131,6 +140,11 @@ class DriveReplyService : Service() {
         fun unmarkConversationReplied(dedupeKey: String) {
             _repliedContacts.remove(dedupeKey)
             _lastReplyTimestampByConversation.remove(dedupeKey)
+        }
+
+        fun recordExternalReplyTimestamp(dedupeKey: String, timestampMs: Long) {
+            if (timestampMs <= 0L) return
+            _lastReplyTimestampByConversation.merge(dedupeKey, timestampMs, ::maxOf)
         }
 
         fun clearRepliedContacts() {
@@ -230,6 +244,21 @@ class DriveReplyService : Service() {
         }
 
         @Synchronized
+        fun syncSelectedBluetoothDevices(selectedAddresses: Set<String>) {
+            val allowed = selectedAddresses
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toSet()
+            _connectedBluetoothDevices.retainAll(allowed)
+            if (DrivingStateSource.BLUETOOTH in _activeSources && _connectedBluetoothDevices.isEmpty()) {
+                setDrivingState(false, DrivingStateSource.BLUETOOTH)
+                if (!_isDriving.value) {
+                    setNotificationText("Service active — waiting for driving detection")
+                }
+            }
+        }
+
+        @Synchronized
         private fun clearAllDrivingState() {
             _activeSources.clear()
             _connectedBluetoothDevices.clear()
@@ -274,10 +303,10 @@ class DriveReplyService : Service() {
         }
 
         fun start(context: Context): Boolean {
-            _lastStartRequestedAtMs = System.currentTimeMillis()
             val intent = Intent(context, DriveReplyService::class.java)
             return try {
                 context.startForegroundService(intent)
+                _lastStartRequestedAtMs = System.currentTimeMillis()
                 DebugEventLogger.log(TAG, "Foreground service start requested")
                 true
             } catch (e: Exception) {
@@ -310,6 +339,9 @@ class DriveReplyService : Service() {
     private var speedSignalLossRunnable: Runnable? = null
     private var currentThreshold = 0
     private var isLocationTrackingActive = false
+    private var latestActivityEnabled = true
+    private var latestSelectedBluetoothDevices: Set<String> = emptySet()
+    private var initialBluetoothProbeDone = false
     private val listenerHealthHandler = Handler(Looper.getMainLooper())
     private var listenerHealthRunnable: Runnable? = null
     private var lastListenerRebindAttemptMs: Long = 0L
@@ -330,10 +362,11 @@ class DriveReplyService : Service() {
             }
         }
 
-        // Listen to activity recognition and speed activation threshold settings from DataStore
+        // Listen to activity recognition, speed activation threshold, and Bluetooth devices from DataStore
         val app = application as DriveReplyApplication
         app.preferencesManager.activityRecognitionEnabled
             .onEach { enabled ->
+                latestActivityEnabled = enabled
                 isActivityRecognitionEnabled = enabled
                 DebugEventLogger.log(TAG, "Activity recognition trigger enabled=$enabled")
                 if (enabled) {
@@ -348,6 +381,7 @@ class DriveReplyService : Service() {
 
         app.preferencesManager.speedActivationThreshold
             .onEach { threshold ->
+                currentThreshold = threshold
                 DebugEventLogger.log(TAG, "Speed activation threshold updated to $threshold km/h")
                 if (threshold > 0) {
                     startLocationSpeedTracking(threshold)
@@ -356,9 +390,27 @@ class DriveReplyService : Service() {
                 }
             }
             .launchIn(serviceScope)
+
+        app.preferencesManager.bluetoothDevices
+            .onEach { selectedDevices ->
+                latestSelectedBluetoothDevices = selectedDevices
+                syncSelectedBluetoothDevices(selectedDevices)
+                if (!initialBluetoothProbeDone && selectedDevices.isNotEmpty()) {
+                    initialBluetoothProbeDone = true
+                    probeConnectedBluetoothDevices(selectedDevices)
+                }
+            }
+            .launchIn(serviceScope)
+
+        _triggerSyncRequests
+            .onEach {
+                syncTriggersNow()
+            }
+            .launchIn(serviceScope)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        syncTriggersNow()
         return START_STICKY
     }
 
@@ -466,8 +518,89 @@ class DriveReplyService : Service() {
         manager.notify(NOTIFICATION_ID, buildNotification(text))
     }
 
+    private fun syncTriggersNow() {
+        if (latestActivityEnabled &&
+            !transitionsRegistered &&
+            PermissionHelper.hasActivityRecognitionPermission(this)
+        ) {
+            registerActivityTransitions()
+        }
+        if (currentThreshold > 0 &&
+            !isLocationTrackingActive &&
+            PermissionHelper.hasFineLocationPermission(this) &&
+            PermissionHelper.hasBackgroundLocationPermission(this)
+        ) {
+            startLocationSpeedTracking(currentThreshold)
+        }
+        if (!initialBluetoothProbeDone &&
+            latestSelectedBluetoothDevices.isNotEmpty() &&
+            PermissionHelper.hasBluetoothConnectPermission(this)
+        ) {
+            initialBluetoothProbeDone = true
+            probeConnectedBluetoothDevices(latestSelectedBluetoothDevices)
+        }
+    }
+
+    private fun probeConnectedBluetoothDevices(selectedDevices: Set<String>) {
+        if (selectedDevices.isEmpty() || !PermissionHelper.hasBluetoothConnectPermission(this)) {
+            return
+        }
+        val bluetoothManager = getSystemService(BluetoothManager::class.java) ?: return
+        val adapter: BluetoothAdapter = bluetoothManager.adapter ?: return
+        val appContext = applicationContext
+        for (profile in listOf(BluetoothProfile.HEADSET, BluetoothProfile.A2DP)) {
+            try {
+                adapter.getProfileProxy(
+                    appContext,
+                    object : BluetoothProfile.ServiceListener {
+                        override fun onServiceConnected(p: Int, proxy: BluetoothProfile) {
+                            try {
+                                val devices = try {
+                                    proxy.connectedDevices
+                                } catch (_: SecurityException) {
+                                    emptyList()
+                                }
+                                for (device in devices) {
+                                    val address = try {
+                                        device.address?.trim().orEmpty()
+                                    } catch (_: SecurityException) {
+                                        ""
+                                    }
+                                    if (address.isNotEmpty() && address in latestSelectedBluetoothDevices) {
+                                        val label = try {
+                                            device.name?.takeIf { it.isNotBlank() } ?: address
+                                        } catch (_: SecurityException) {
+                                            address
+                                        }
+                                        onBluetoothDeviceConnected(address)
+                                        setNotificationText(
+                                            "Driving detected via Bluetooth connection: $label",
+                                            logMessage = "Driving detected via Bluetooth connection: ${DebugEventLogger.redact(label)}"
+                                        )
+                                    }
+                                }
+                            } finally {
+                                adapter.closeProfileProxy(p, proxy)
+                            }
+                        }
+
+                        override fun onServiceDisconnected(p: Int) {}
+                    },
+                    profile
+                )
+            } catch (e: SecurityException) {
+                DebugEventLogger.w(TAG, "Missing permission while probing Bluetooth profile $profile", e)
+            }
+        }
+    }
+
     private fun registerActivityTransitions() {
         if (transitionsRegistered) return
+        if (!PermissionHelper.hasActivityRecognitionPermission(this)) {
+            transitionsRegistered = false
+            DebugEventLogger.log(TAG, "Skipping activity transitions: ACTIVITY_RECOGNITION permission missing")
+            return
+        }
         val transitions = listOf(
             ActivityTransition.Builder()
                 .setActivityType(DetectedActivity.IN_VEHICLE)

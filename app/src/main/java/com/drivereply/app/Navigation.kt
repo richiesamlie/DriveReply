@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -174,20 +175,20 @@ fun MainShell(
                 NavigationBarItem(
                     selected = currentTab == Tab.Home,
                     onClick = { currentTab = Tab.Home },
-                    icon = { Icon(imageVector = Icons.Default.Home, contentDescription = "Home") },
-                    label = { Text("Home") }
+                    icon = { Icon(imageVector = Icons.Default.Home, contentDescription = stringResource(R.string.nav_home)) },
+                    label = { Text(stringResource(R.string.nav_home)) }
                 )
                 NavigationBarItem(
                     selected = currentTab == Tab.Templates,
                     onClick = { currentTab = Tab.Templates },
-                    icon = { Icon(imageVector = Icons.AutoMirrored.Filled.Chat, contentDescription = "Templates") },
-                    label = { Text("Templates") }
+                    icon = { Icon(imageVector = Icons.AutoMirrored.Filled.Chat, contentDescription = stringResource(R.string.nav_templates)) },
+                    label = { Text(stringResource(R.string.nav_templates)) }
                 )
                 NavigationBarItem(
                     selected = currentTab == Tab.Activity,
                     onClick = { currentTab = Tab.Activity },
-                    icon = { Icon(imageVector = Icons.Default.History, contentDescription = "Activity") },
-                    label = { Text("Activity") }
+                    icon = { Icon(imageVector = Icons.Default.History, contentDescription = stringResource(R.string.nav_activity)) },
+                    label = { Text(stringResource(R.string.nav_activity)) }
                 )
             }
         },

@@ -4,6 +4,7 @@ import android.app.Application
 import com.drivereply.app.data.AppDatabase
 import com.drivereply.app.data.PreferencesManager
 import com.drivereply.app.service.DriveReplyService
+import com.drivereply.app.util.AppUpdateController
 import com.drivereply.app.util.DebugEventLogger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +18,7 @@ class DriveReplyApplication : Application() {
     val database: AppDatabase by lazy { AppDatabase.getInstance(this) }
     val preferencesManager: PreferencesManager by lazy { PreferencesManager(this) }
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val updateController: AppUpdateController by lazy { AppUpdateController(this, appScope) }
 
     override fun onCreate() {
         super.onCreate()

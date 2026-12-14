@@ -526,6 +526,85 @@ class ApkUpdateInstallerTest {
         assertTrue(updatesDir.listFiles()?.none { it.name.endsWith(".part") } == true)
     }
 
+    @Test
+    fun downloadAndVerify_withMatchingSha256Sums_succeeds() = runTest {
+        val updatesDir = tempFolder.newFolder("updates-sha-ok")
+        val payload = "verified-apk-payload".toByteArray()
+        val digestHex = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(payload)
+            .joinToString("") { "%02x".format(it) }
+        val sumsBody = "$digestHex  DriveReply-v2.0.52-release.apk\n".toByteArray()
+        val installer = buildInstaller(
+            updatesDir = updatesDir,
+            responses = ArrayDeque(listOf(FakeResponse.Success(payload), FakeResponse.Success(sumsBody))),
+            inspector = FakeArchiveInspector("com.drivereply.app", 52L, 51L),
+            signatureResult = SignatureMatchResult.Matches("cert-sha"),
+            notifier = RecordingNotifier()
+        )
+
+        val events = installer.downloadAndVerify(
+            url = "https://example.invalid/app.apk",
+            targetTag = "v2.0.52",
+            expectedAssetName = "DriveReply-v2.0.52-release.apk",
+            checksumsUrl = "https://example.invalid/SHA256SUMS.txt",
+        ).toList()
+
+        assertTrue(events.last() is UpdateEvent.Ready)
+    }
+
+    @Test
+    fun downloadAndVerify_withMismatchedSha256Sums_failsAndDeletesPartFile() = runTest {
+        val updatesDir = tempFolder.newFolder("updates-sha-bad")
+        val payload = "tampered-apk-payload".toByteArray()
+        val wrongHex = "f".repeat(64)
+        val sumsBody = "$wrongHex  DriveReply-v2.0.52-release.apk\n".toByteArray()
+        val installer = buildInstaller(
+            updatesDir = updatesDir,
+            responses = ArrayDeque(listOf(FakeResponse.Success(payload), FakeResponse.Success(sumsBody))),
+            inspector = FakeArchiveInspector("com.drivereply.app", 52L, 51L),
+            signatureResult = SignatureMatchResult.Matches("cert-sha"),
+            notifier = RecordingNotifier()
+        )
+
+        val events = installer.downloadAndVerify(
+            url = "https://example.invalid/app.apk",
+            targetTag = "v2.0.52",
+            expectedAssetName = "DriveReply-v2.0.52-release.apk",
+            checksumsUrl = "https://example.invalid/SHA256SUMS.txt",
+        ).toList()
+
+        val failed = events.last() as UpdateEvent.Failed
+        assertTrue(failed.error is UpdateError.ChecksumMismatch)
+        assertFalse(File(updatesDir, "DriveReply-v2.0.52.apk").exists())
+        assertTrue(updatesDir.listFiles()?.none { it.name.endsWith(".part") } == true)
+    }
+
+    @Test
+    fun downloadAndVerify_missingEntryInSha256Sums_failsClosed() = runTest {
+        val updatesDir = tempFolder.newFolder("updates-sha-missing")
+        val payload = "apk-payload".toByteArray()
+        val sumsBody = "${"0".repeat(64)}  other-release.apk\n".toByteArray()
+        val installer = buildInstaller(
+            updatesDir = updatesDir,
+            responses = ArrayDeque(listOf(FakeResponse.Success(payload), FakeResponse.Success(sumsBody))),
+            inspector = FakeArchiveInspector("com.drivereply.app", 52L, 51L),
+            signatureResult = SignatureMatchResult.Matches("cert-sha"),
+            notifier = RecordingNotifier()
+        )
+
+        val events = installer.downloadAndVerify(
+            url = "https://example.invalid/app.apk",
+            targetTag = "v2.0.52",
+            expectedAssetName = "DriveReply-v2.0.52-release.apk",
+            checksumsUrl = "https://example.invalid/SHA256SUMS.txt",
+        ).toList()
+
+        val failed = events.last() as UpdateEvent.Failed
+        assertTrue(failed.error is UpdateError.Unknown)
+        assertTrue(failed.error.message.contains("SHA256SUMS.txt"))
+        assertFalse(File(updatesDir, "DriveReply-v2.0.52.apk").exists())
+    }
+
     private fun buildInstaller(
         updatesDir: File,
         responses: ArrayDeque<FakeResponse>,

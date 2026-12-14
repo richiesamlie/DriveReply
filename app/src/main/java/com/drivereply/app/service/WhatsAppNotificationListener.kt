@@ -122,7 +122,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
             DebugEventLogger.log(TAG, "Skip: notification extras missing package=$packageName, key=$redactedKey")
             return
         }
-        val contactName = extractContactName(sbn.notification, extras) ?: sbn.key
+        val contactName = extractContactName(packageName, sbn.notification, extras) ?: sbn.key
         val dedupeKey = buildDedupeKey(sbn, extras, contactName)
         val redactedDedupeKey = DebugEventLogger.redact(dedupeKey)
         val snapshot = extractMessageSnapshot(sbn, extras)
@@ -168,13 +168,29 @@ class WhatsAppNotificationListener : NotificationListenerService() {
                 return@launch
             }
 
+            val app = application as DriveReplyApplication
+
             // Check if already replied to this conversation in this driving session or cooldown window
             if (DriveReplyService.hasRepliedToConversation(dedupeKey)) {
                 DebugEventLogger.log(TAG, "Skip duplicate conversation key=$redactedDedupeKey")
                 return@launch
             }
+            if (!DriveReplyService.isManualSimulationActive.value) {
+                val recentReplyAt = app.database.replyLogDao().getLatestTimestampForContact(
+                    packageName = packageName,
+                    contactName = contactName,
+                    sinceMs = System.currentTimeMillis() - DriveReplyService.CONVERSATION_COOLDOWN_MS
+                )
+                if (recentReplyAt != null && recentReplyAt > 0L) {
+                    DriveReplyService.recordExternalReplyTimestamp(dedupeKey, recentReplyAt)
+                    DebugEventLogger.log(
+                        TAG,
+                        "Skip duplicate conversation (persisted cooldown) key=$redactedDedupeKey"
+                    )
+                    return@launch
+                }
+            }
 
-            val app = application as DriveReplyApplication
             var template: MessageTemplate? = null
             var templateSource = "ACTIVE_DEFAULT"
 
@@ -314,7 +330,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
             (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0)
         ) {
             val extras = sbn.notification.extras ?: return
-            val contactName = extractContactName(sbn.notification, extras) ?: sbn.key
+            val contactName = extractContactName(packageName, sbn.notification, extras) ?: sbn.key
             preDrivingSnapshots.remove(buildDedupeKey(sbn, extras, contactName))
         }
     }
@@ -566,7 +582,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
             if (!SupportedMessagingPackages.contains(sbn.packageName)) continue
             if (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) continue
             val extras = sbn.notification.extras ?: continue
-            val contactName = extractContactName(sbn.notification, extras) ?: sbn.key
+            val contactName = extractContactName(sbn.packageName, sbn.notification, extras) ?: sbn.key
             val dedupeKey = buildDedupeKey(sbn, extras, contactName)
             val snapshot = extractMessageSnapshot(sbn, extras)
             if (onlyBeforeMs != null) {
@@ -606,6 +622,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
     }
 
     internal fun extractContactName(
+        packageName: String,
         notification: Notification?,
         extras: Bundle
     ): String? {
@@ -615,8 +632,13 @@ class WhatsAppNotificationListener : NotificationListenerService() {
             ?.let(::stripUnreadCountSuffix)
             ?.takeIf { it.isNotEmpty() }
         val isGroup = conversationTitle != null &&
-            isLikelyGroupConversation("", notification, extras)
+            isLikelyGroupConversation(packageName, notification, extras)
         if (isGroup) {
+            return conversationTitle
+        }
+
+        val messages = extractMessagingMessages(notification, extras)
+        if (conversationTitle != null && messages.isNotEmpty()) {
             return conversationTitle
         }
 
@@ -632,7 +654,6 @@ class WhatsAppNotificationListener : NotificationListenerService() {
             return directCandidates.first()
         }
 
-        val messages = extractMessagingMessages(notification, extras)
         val sender = messages.asReversed().mapNotNull { message ->
             message.senderName?.takeIf { it.isNotEmpty() }
         }.firstOrNull()

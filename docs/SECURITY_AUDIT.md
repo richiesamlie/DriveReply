@@ -34,7 +34,7 @@ The app is **functionally sound** (auto-reply engine, dedupe, listener recovery 
 
 | ID | Sev | Issue | File | Recommendation |
 |----|----:|-------|------|----------------|
-| S-01 | HIGH | ~~`android:allowBackup="true"` will sync `message_templates`, `template_rules`, and `reply_log` to Google cloud backup.~~ **Resolved:** `backup_rules.xml` and `data_extraction_rules.xml` explicitly exclude `database` (`drivereply.db`) and `datastore` (`drivereply_prefs.preferences_pb`) from cloud backup and device transfer. | `AndroidManifest.xml` + `res/xml/backup_rules.xml`, `data_extraction_rules.xml` | Completed. |
+| S-01 | HIGH | ~~`android:allowBackup="true"` will sync `message_templates`, `template_rules`, and `reply_log` to Google cloud backup.~~ **Resolved:** `backup_rules.xml` excludes `database`, `sharedpref`, and `datastore/` from auto-backup on API 29–30, and `data_extraction_rules.xml` excludes them from `<cloud-backup>` on API 31+ while allowing explicit `<device-transfer>` of `database` and `datastore/` when migrating phones. | `AndroidManifest.xml` + `res/xml/backup_rules.xml`, `data_extraction_rules.xml` | Completed. |
 | S-02 | HIGH | ~~The release CI attaches an unsigned APK if no keystore is configured, and `GitHubReleaseChecker` can select non-release APKs.~~ **Resolved:** `release.yml` validates all 4 signing secrets on `main` and only publishes signed release APKs; `GitHubReleaseChecker` strictly filters for signed `-release.apk` assets over HTTPS; `ApkUpdateInstaller` enforces HTTPS/GitHub host allowlisting, 100 MB stream cap, `.apk.part` staging, `longVersionCode` downgrade check, and multi-signer/rotation-safe certificate verification. | `.github/workflows/release.yml`, `GitHubReleaseChecker.kt`, `ApkUpdateInstaller.kt` | Completed. |
 | S-03 | MED | `WhatsAppNotificationListener` is `exported="true"` — required because `BIND_NOTIFICATION_LISTENER_SERVICE` is a system-only permission. | `AndroidManifest.xml` | Acceptable. Protected by system-only `BIND_NOTIFICATION_LISTENER_SERVICE`. |
 | S-04 | MED | `BluetoothReceiver` and `BootReceiver` are `exported="true"` — required for system broadcasts. | `AndroidManifest.xml` | Acceptable for `BOOT_COMPLETED` and `ACL_CONNECTED`/`ACL_DISCONNECTED` (protected system broadcasts). |
@@ -49,8 +49,8 @@ The app is **functionally sound** (auto-reply engine, dedupe, listener recovery 
 | ID | Sev | Issue | File | Fix |
 |----|----:|-------|------|-----|
 | C-01 | HIGH | ~~CI does not run tests or lint.~~ **Resolved:** `quality-gate` job in `release.yml` and `ci.yml` run `lintDebug` and `testDebugUnitTest`. | `.github/workflows/release.yml`, `.github/workflows/ci.yml` | Completed. |
-| C-02 | HIGH | ~~No dependency vulnerability scanning in CI.~~ **Resolved:** `gradle/actions/dependency-submission@v3` publishes the dependency graph (SBOM). | `.github/workflows/release.yml` | Completed. |
-| C-03 | MED | `softprops/action-gh-release@v2` and workflow permissions hardened (`contents: read` at top level, `contents: write` scoped to `build-and-release`, `tag_suffix` sanitized via `env:`, keystore written to `$RUNNER_TEMP` and shredded in `if: always()`). | `.github/workflows/release.yml` | Completed. |
+| C-02 | HIGH | ~~No dependency vulnerability scanning in CI.~~ **Resolved:** `gradle/actions/dependency-submission@v6` publishes the dependency graph (SBOM). | `.github/workflows/release.yml` | Completed. |
+| C-03 | MED | `softprops/action-gh-release@v3` and workflow permissions hardened (`contents: read` at top level, `contents: write` scoped to `build-and-release`, `tag_suffix` sanitized via `env:`, keystore written to `$RUNNER_TEMP` and shredded in `if: always()`). | `.github/workflows/release.yml` | Completed. |
 | C-04 | MED | `workflow_dispatch` with sanitized `tag_suffix` supported alongside `main` pushes. | `.github/workflows/release.yml` | Completed. |
 | C-05 | MED | ~~No SHA256 manifest attached.~~ **Resolved:** `SHA256SUMS.txt` generated and attached to releases. | `.github/workflows/release.yml` | Completed. |
 | C-06 | LOW | ~~No `pull_request` workflow.~~ **Resolved:** `.github/workflows/ci.yml` runs on PRs to `main` and `develop`. | `.github/workflows/ci.yml` | Completed. |
@@ -124,12 +124,12 @@ The user has already approved (in their message) the app icon and seamless updat
 
 ---
 
-## 4. Out of Scope (Not Addressed Unless Requested)
+## 4. Distribution & Out of Scope
 
-- Migration off `com.example.*` package (S-06) — would force full reinstall on all users; should be its own release.
-- Renaming `WhatsAppNotificationListener` → `AutoReplyNotificationListener` (Q-02) — user-facing impact: none; internal impact: medium. Will leave for a follow-up.
+- **Distribution Channel:** DriveReply intentionally targets direct distribution via signed **GitHub Releases** (with `SHA256SUMS.txt` digest checks and signing-certificate verification in `ApkUpdateInstaller`) rather than Google Play, because Play restricts `REQUEST_INSTALL_PACKAGES`, in-app APK updaters, and `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`.
+- Renaming `WhatsAppNotificationListener` → `AutoReplyNotificationListener` (Q-02) — left intact so existing users keep their system Notification Listener permission grant across updates.
 - On-device AI auto-replies (mentioned in README roadmap).
-- Migration to a work profile / AccessibilityService–based reply (would lift the `NotificationListenerService` requirement, but requires explicit user grant). Heavy change; not in scope.
+- Migration to a work profile / AccessibilityService–based reply.
 
 ---
 

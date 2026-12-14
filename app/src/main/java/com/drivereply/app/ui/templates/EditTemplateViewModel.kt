@@ -61,7 +61,7 @@ class EditTemplateViewModel(application: Application) : AndroidViewModel(applica
         selectedDays: Set<Int>,
         startTimeMs: Long?,
         endTimeMs: Long?
-    ) {
+    ): Boolean {
         val cleanContact = contactName?.trim()?.takeIf { it.isNotBlank() }
         val cleanDays = selectedDays
             .filter { it in 1..7 }
@@ -70,7 +70,7 @@ class EditTemplateViewModel(application: Application) : AndroidViewModel(applica
             ?.joinToString(",")
         val validWindow = startTimeMs != null && endTimeMs != null && startTimeMs != endTimeMs
         if (cleanContact == null && cleanDays == null && !validWindow) {
-            return
+            return false
         }
         val targetTemplateId = existingId ?: ""
 
@@ -91,13 +91,14 @@ class EditTemplateViewModel(application: Application) : AndroidViewModel(applica
                 existing.startTime == draft.startTime &&
                 existing.endTime == draft.endTime
         }
-        if (isDuplicate) return
+        if (isDuplicate) return false
 
         _rulesState.value = if (ruleId != null && current.any { it.id == ruleId }) {
             current.map { if (it.id == ruleId) draft else it }
         } else {
             current + draft
         }
+        return true
     }
 
     fun deleteRuleDraft(ruleId: String) {

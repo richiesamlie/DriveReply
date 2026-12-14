@@ -5,6 +5,19 @@ All notable changes to DriveReply will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.52] — 2026-12-14
+
+### Fixed
+- Re-synchronized Activity Recognition, GPS speed tracking, and Bluetooth profile probing in `DriveReplyService` whenever permissions are granted or `onStartCommand` runs, pruned deselected Bluetooth devices from active driving state, and ensured `ActivityTransitionReceiver` starts the service on `IN_VEHICLE ENTER`.
+- Fixed `WhatsAppNotificationListener.extractContactName` passing an empty package name to `isLikelyGroupConversation`, preventing 1:1 WhatsApp chats from hitting the group-flag quirk.
+- Added persisted `reply_log` cooldown fallback across service restarts and midnight-safe `LocalDate` reactivity in Home and Analytics stats.
+- Hoisted in-app APK download/verification to `AppUpdateController` on `DriveReplyApplication` so navigating back from Settings no longer cancels active updates, and kept the Rule Editor dialog open with an inline error on duplicate rules.
+
+### Security & Quality
+- Verified release `SHA256SUMS.txt` digests during in-app APK downloads (`GitHubReleaseChecker.parseExpectedSha256` + `ApkUpdateInstaller`).
+- Modularized Settings into focused pane composables and ViewModels (`SetupSettingsViewModel`, `AutomationPreferencesViewModel`, `DiagnosticsSettingsViewModel`, `UpdatesSettingsViewModel`), added dynamic setup requirements (`SetupRequirements`), inline speed-location warnings, app badges in `ReplyLogCard`, and extracted hardcoded UI strings into `strings.xml`.
+- Enabled Room schema export (`exportSchema = true`) and added Robolectric + `room-testing` tests for `v1 → v5` migrations, Android `Notification`/`MessagingStyle` payloads, `SHA256SUMS.txt` checks, Bluetooth state sync, and dynamic setup checks.
+
 ## [2.0.51] — 2026-11-26
 
 ### Fixed
@@ -14,7 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security & Reliability
 - Hardened `GitHubReleaseChecker` and `ApkUpdateInstaller` with strict GitHub HTTPS host/path allowlists, manual redirect hop validation, bounded reads, unique `.apk.part` staging, `canRequestPackageInstalls()` checks, and safe cancellation.
-- Added per-process salting to `DebugEventLogger.redact()`, stripped `Log.i`/`Log.w` in ProGuard release rules, and properly excluded Room DB, SharedPreferences, and DataStore files from Android backup/device transfer.
+- Added per-process salting to `DebugEventLogger.redact()`, stripped `Log.i`/`Log.w` in ProGuard release rules, and excluded Room DB, SharedPreferences, and DataStore files from Android cloud backup (while preserving DB and DataStore across device-to-device transfers).
 - Hardened GitHub Actions CI/release workflows with `compileDebugAndroidTestKotlin`, release signing config/signature verification (`apksigner`), concurrency guards, and prerelease tagging.
 
 ## [2.0.50] — 2026-11-26

@@ -23,15 +23,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.drivereply.app.R
 import com.drivereply.app.ui.analytics.AnalyticsPanel
 import com.drivereply.app.ui.log.ReplyLogPanel
 import com.drivereply.app.ui.log.ReplyLogViewModel
 
-private enum class ActivityTab(val label: String) {
-    Log("Log"),
-    Stats("Stats")
+private enum class ActivityTab(val labelRes: Int) {
+    Log(R.string.activity_tab_log),
+    Stats(R.string.activity_tab_stats)
 }
 
 @Composable
@@ -48,19 +50,22 @@ fun ActivityScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Activity", style = MaterialTheme.typography.titleLarge) },
+                title = { Text(stringResource(R.string.activity_title), style = MaterialTheme.typography.titleLarge) },
                 actions = {
                     if (selectedTab == ActivityTab.Log && logs.isNotEmpty()) {
                         IconButton(onClick = { showClearDialog = true }) {
                             Icon(
                                 imageVector = Icons.Default.Delete,
-                                contentDescription = "Clear Reply History",
+                                contentDescription = stringResource(R.string.activity_clear_history_cd),
                                 tint = MaterialTheme.colorScheme.error
                             )
                         }
                     }
                     IconButton(onClick = onOpenSettings) {
-                        Icon(imageVector = Icons.Default.Settings, contentDescription = "Settings")
+                        Icon(
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = stringResource(R.string.action_settings)
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -80,7 +85,7 @@ fun ActivityScreen(
                     Tab(
                         selected = selectedTab == tab,
                         onClick = { selectedTab = tab },
-                        text = { Text(tab.label) }
+                        text = { Text(stringResource(tab.labelRes)) }
                     )
                 }
             }
@@ -98,8 +103,8 @@ fun ActivityScreen(
     if (showClearDialog) {
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
-            title = { Text("Clear Reply History") },
-            text = { Text("Are you sure you want to permanently clear all automatic reply logs? This cannot be undone.") },
+            title = { Text(stringResource(R.string.activity_clear_dialog_title)) },
+            text = { Text(stringResource(R.string.activity_clear_dialog_message)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -107,12 +112,12 @@ fun ActivityScreen(
                         showClearDialog = false
                     }
                 ) {
-                    Text("Clear All", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.activity_clear_confirm), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showClearDialog = false }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
         )

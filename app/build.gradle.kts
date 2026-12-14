@@ -1,4 +1,14 @@
+import org.gradle.api.tasks.Input
+import org.gradle.process.CommandLineArgumentProvider
+import java.io.File
 import java.util.Properties
+
+class RoomSchemaArgProvider(
+    @get:Input
+    val schemaPath: String
+) : CommandLineArgumentProvider {
+    override fun asArguments(): Iterable<String> = listOf("room.schemaLocation=$schemaPath")
+}
 
 plugins {
   alias(libs.plugins.android.application)
@@ -16,7 +26,7 @@ if (keystorePropertiesFile.exists()) {
 val releaseVersionCode: Int = System.getenv("RELEASE_VERSION_CODE")
     ?.toIntOrNull()
     ?.coerceAtLeast(1)
-    ?: 51
+    ?: 52
 
 // DriveReply 2.0 ships under a new applicationId: `com.drivereply.app`.
 // (The pre-2.0 package `com.example.drivereply` was a Play-blocking
@@ -114,8 +124,26 @@ android {
             // DebugEventLoggerTest exercise the in-memory buffer without
             // pulling in Robolectric.
             isReturnDefaultValues = true
+            isIncludeAndroidResources = true
+            all {
+                it.jvmArgs(
+                    "--add-opens=java.base/java.lang=ALL-UNNAMED",
+                    "--add-opens=java.base/java.util=ALL-UNNAMED",
+                    "--add-opens=java.base/java.io=ALL-UNNAMED",
+                    "--add-opens=java.base/java.net=ALL-UNNAMED",
+                    "--add-opens=java.base/java.security=ALL-UNNAMED",
+                    "--add-opens=java.base/java.text=ALL-UNNAMED",
+                    "--add-opens=java.base/jdk.internal.access=ALL-UNNAMED",
+                    "--add-opens=java.desktop/java.awt.font=ALL-UNNAMED",
+                    "--add-opens=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED"
+                )
+            }
         }
     }
+}
+
+ksp {
+    arg(RoomSchemaArgProvider(File(projectDir, "schemas").absolutePath))
 }
 
 kotlin {
@@ -148,9 +176,13 @@ dependencies {
   androidTestImplementation(libs.androidx.compose.ui.test.junit4)
   debugImplementation(libs.androidx.compose.ui.test.manifest)
 
-  // Local tests: jUnit, coroutines, Android runner
+  // Local tests: jUnit, coroutines, Robolectric, Room testing
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
+  testImplementation(libs.robolectric)
+  testImplementation(libs.androidx.room.testing)
+  testImplementation(libs.androidx.test.core)
+  testImplementation(libs.androidx.test.ext.junit)
 
   // Instrumented tests: jUnit rules and runners
   androidTestImplementation(libs.androidx.test.core)

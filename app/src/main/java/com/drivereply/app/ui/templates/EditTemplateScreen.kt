@@ -19,12 +19,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.drivereply.app.R
 import com.drivereply.app.data.TemplateRule
 import java.util.Locale
 
@@ -57,6 +59,7 @@ fun EditTemplateScreen(
     var showDiscardDialog by rememberSaveable { mutableStateOf(false) }
     var editingRuleId by rememberSaveable { mutableStateOf<String?>(null) }
     var showRuleDialog by rememberSaveable { mutableStateOf(false) }
+    var showRuleDuplicateError by rememberSaveable { mutableStateOf(false) }
     val editingRule = remember(editingRuleId, rules) {
         editingRuleId?.let { id -> rules.firstOrNull { it.id == id } }
     }
@@ -118,10 +121,20 @@ fun EditTemplateScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (templateId == null) "Create Template" else "Edit Template", fontWeight = FontWeight.Bold) },
+                title = {
+                    Text(
+                        stringResource(
+                            if (templateId == null) R.string.edit_template_create_title else R.string.edit_template_edit_title
+                        ),
+                        fontWeight = FontWeight.Bold
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = ::handleBack) {
-                        Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.action_back)
+                        )
                     }
                 },
                 actions = {
@@ -129,7 +142,7 @@ fun EditTemplateScreen(
                         onClick = ::handleSave,
                         enabled = canSave
                     ) {
-                        Icon(imageVector = Icons.Default.Done, contentDescription = "Save")
+                        Icon(imageVector = Icons.Default.Done, contentDescription = stringResource(R.string.action_save))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -154,8 +167,8 @@ fun EditTemplateScreen(
             OutlinedTextField(
                 value = name,
                 onValueChange = { if (it.length <= 80) name = it },
-                label = { Text("Template Name") },
-                placeholder = { Text("e.g. Driving, Busy, At Work") },
+                label = { Text(stringResource(R.string.edit_template_name_label)) },
+                placeholder = { Text(stringResource(R.string.edit_template_name_placeholder)) },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -165,14 +178,14 @@ fun EditTemplateScreen(
             OutlinedTextField(
                 value = body,
                 onValueChange = { if (it.length <= 1000) body = it },
-                label = { Text("Message Auto-Reply") },
-                placeholder = { Text("Enter your automatic response message...") },
+                label = { Text(stringResource(R.string.edit_template_body_label)) },
+                placeholder = { Text(stringResource(R.string.edit_template_body_placeholder)) },
                 minLines = 4,
                 maxLines = 8,
                 shape = RoundedCornerShape(16.dp),
                 supportingText = {
                     Text(
-                        text = "${body.length} characters",
+                        text = stringResource(R.string.onboarding_char_count, body.length),
                         modifier = Modifier.fillMaxWidth(),
                         textAlign = TextAlign.End
                     )
@@ -201,13 +214,13 @@ fun EditTemplateScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Routing & Schedule Rules",
+                                text = stringResource(R.string.edit_template_rules_title),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                text = "Optional: pick this template for specific contacts or time windows.",
+                                text = stringResource(R.string.edit_template_rules_subtitle),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -215,6 +228,7 @@ fun EditTemplateScreen(
                         OutlinedButton(
                             onClick = {
                                 editingRuleId = null
+                                showRuleDuplicateError = false
                                 showRuleDialog = true
                             },
                             shape = RoundedCornerShape(12.dp)
@@ -225,13 +239,13 @@ fun EditTemplateScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Add Rule")
+                            Text(stringResource(R.string.edit_template_add_rule))
                         }
                     }
 
                     if (rules.isEmpty()) {
                         Text(
-                            text = "No rules configured. This template applies when chosen as the active default.",
+                            text = stringResource(R.string.edit_template_no_rules),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -242,6 +256,7 @@ fun EditTemplateScreen(
                                     rule = rule,
                                     onEdit = {
                                         editingRuleId = rule.id
+                                        showRuleDuplicateError = false
                                         showRuleDialog = true
                                     },
                                     onDelete = { viewModel.deleteRuleDraft(rule.id) }
@@ -252,15 +267,15 @@ fun EditTemplateScreen(
                 }
             }
 
-            // WhatsApp Style Preview Card
+            // Message Preview Card
             Text(
-                text = "WhatsApp Chat Preview",
+                text = stringResource(R.string.template_preview_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground
             )
 
-            WhatsAppPreviewBubble(messageText = body.ifBlank { "[Auto-reply message preview]" })
+            WhatsAppPreviewBubble(messageText = body.ifBlank { stringResource(R.string.template_preview_empty) })
 
             Button(
                 onClick = ::handleSave,
@@ -268,7 +283,7 @@ fun EditTemplateScreen(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp)
             ) {
-                Text("Save Template")
+                Text(stringResource(R.string.edit_template_save_button))
             }
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -278,9 +293,14 @@ fun EditTemplateScreen(
     if (showRuleDialog) {
         TemplateRuleEditorDialog(
             initialRule = editingRule,
-            onDismiss = { showRuleDialog = false },
+            duplicateError = showRuleDuplicateError,
+            onClearDuplicateError = { showRuleDuplicateError = false },
+            onDismiss = {
+                showRuleDuplicateError = false
+                showRuleDialog = false
+            },
             onApply = { contactName, selectedDays, startMs, endMs ->
-                viewModel.saveRuleDraft(
+                val applied = viewModel.saveRuleDraft(
                     ruleId = editingRule?.id,
                     existingId = templateId,
                     contactName = contactName,
@@ -288,7 +308,12 @@ fun EditTemplateScreen(
                     startTimeMs = startMs,
                     endTimeMs = endMs
                 )
-                showRuleDialog = false
+                if (applied) {
+                    showRuleDuplicateError = false
+                    showRuleDialog = false
+                } else {
+                    showRuleDuplicateError = true
+                }
             }
         )
     }
@@ -296,8 +321,8 @@ fun EditTemplateScreen(
     if (showDiscardDialog) {
         AlertDialog(
             onDismissRequest = { showDiscardDialog = false },
-            title = { Text("Discard changes?") },
-            text = { Text("You have unsaved edits. Leave without saving?") },
+            title = { Text(stringResource(R.string.edit_template_discard_title)) },
+            text = { Text(stringResource(R.string.edit_template_discard_message)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -305,12 +330,12 @@ fun EditTemplateScreen(
                         onBack()
                     }
                 ) {
-                    Text("Discard", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.edit_template_discard_confirm), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDiscardDialog = false }) {
-                    Text("Keep Editing")
+                    Text(stringResource(R.string.edit_template_discard_keep))
                 }
             }
         )
@@ -323,12 +348,12 @@ private fun RuleItemRow(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val contactLabel = rule.contactName?.takeIf { it.isNotBlank() } ?: "All contacts"
+    val contactLabel = rule.contactName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.templates_rule_all_contacts)
     val daysLabel = formatRuleDays(rule.daysOfWeek)
     val timeLabel = if (rule.startTime != null && rule.endTime != null) {
         "${formatMsToTime(rule.startTime)} - ${formatMsToTime(rule.endTime)}"
     } else {
-        "All day"
+        stringResource(R.string.edit_template_rule_all_day)
     }
 
     Card(
@@ -357,12 +382,12 @@ private fun RuleItemRow(
             }
             Row {
                 IconButton(onClick = onEdit) {
-                    Icon(imageVector = Icons.Default.Edit, contentDescription = "Edit Rule")
+                    Icon(imageVector = Icons.Default.Edit, contentDescription = stringResource(R.string.edit_template_rule_edit_cd))
                 }
                 IconButton(onClick = onDelete) {
                     Icon(
                         imageVector = Icons.Default.Delete,
-                        contentDescription = "Delete Rule",
+                        contentDescription = stringResource(R.string.edit_template_rule_delete_cd),
                         tint = MaterialTheme.colorScheme.error
                     )
                 }
@@ -375,6 +400,8 @@ private fun RuleItemRow(
 @Composable
 private fun TemplateRuleEditorDialog(
     initialRule: TemplateRule?,
+    duplicateError: Boolean,
+    onClearDuplicateError: () -> Unit,
     onDismiss: () -> Unit,
     onApply: (contactName: String?, selectedDays: Set<Int>, startMs: Long?, endMs: Long?) -> Unit
 ) {
@@ -411,7 +438,12 @@ private fun TemplateRuleEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initialRule == null) "Add Rule" else "Edit Rule", fontWeight = FontWeight.Bold) },
+        title = {
+            Text(
+                stringResource(if (initialRule == null) R.string.edit_template_rule_dialog_add else R.string.edit_template_rule_dialog_edit),
+                fontWeight = FontWeight.Bold
+            )
+        },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -419,16 +451,21 @@ private fun TemplateRuleEditorDialog(
             ) {
                 OutlinedTextField(
                     value = contactFilter,
-                    onValueChange = { if (it.length <= 120) contactFilter = it },
-                    label = { Text("Specific Contact (Optional)") },
-                    placeholder = { Text("Leave blank for all contacts") },
+                    onValueChange = {
+                        if (it.length <= 120) {
+                            contactFilter = it
+                            onClearDuplicateError()
+                        }
+                    },
+                    label = { Text(stringResource(R.string.edit_template_rule_contact_label)) },
+                    placeholder = { Text(stringResource(R.string.edit_template_rule_contact_placeholder)) },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 Text(
-                    text = "Active Days (leave unselected for every day)",
+                    text = stringResource(R.string.edit_template_rule_days_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -443,6 +480,7 @@ private fun TemplateRuleEditorDialog(
                             onClick = {
                                 val next = if (isDaySelected) selectedDays - dayNum else selectedDays + dayNum
                                 selectedDaysList = next.sorted()
+                                onClearDuplicateError()
                             },
                             label = { Text(dayLabel) }
                         )
@@ -454,8 +492,14 @@ private fun TemplateRuleEditorDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Active Time Window", fontWeight = FontWeight.SemiBold)
-                    Switch(checked = timeWindowEnabled, onCheckedChange = { timeWindowEnabled = it })
+                    Text(stringResource(R.string.edit_template_rule_time_window), fontWeight = FontWeight.SemiBold)
+                    Switch(
+                        checked = timeWindowEnabled,
+                        onCheckedChange = {
+                            timeWindowEnabled = it
+                            onClearDuplicateError()
+                        }
+                    )
                 }
 
                 if (timeWindowEnabled) {
@@ -467,26 +511,32 @@ private fun TemplateRuleEditorDialog(
                             onClick = { pickingStart = true },
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("From ${formatMsToTime(startMs)}")
+                            Text(stringResource(R.string.edit_template_rule_from, formatMsToTime(startMs)))
                         }
                         OutlinedButton(
                             onClick = { pickingStart = false },
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("To ${formatMsToTime(endMs)}")
+                            Text(stringResource(R.string.edit_template_rule_to, formatMsToTime(endMs)))
                         }
                     }
                 }
 
-                if (timeWindowInvalid) {
+                if (duplicateError) {
                     Text(
-                        text = "Start and end times cannot be identical.",
+                        text = stringResource(R.string.template_rule_duplicate_error),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                } else if (timeWindowInvalid) {
+                    Text(
+                        text = stringResource(R.string.edit_template_rule_same_time_error),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
                 } else if (!canApply) {
                     Text(
-                        text = "Specify a contact, select specific days (1–6), or set a time window.",
+                        text = stringResource(R.string.edit_template_rule_constraint_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -505,12 +555,12 @@ private fun TemplateRuleEditorDialog(
                     )
                 }
             ) {
-                Text("Apply")
+                Text(stringResource(R.string.edit_template_rule_apply))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(stringResource(R.string.action_cancel))
             }
         }
     )
@@ -525,7 +575,9 @@ private fun TemplateRuleEditorDialog(
         )
         AlertDialog(
             onDismissRequest = { pickingStart = null },
-            title = { Text(if (isStart) "Start Time" else "End Time") },
+            title = {
+                Text(stringResource(if (isStart) R.string.edit_template_rule_start_time else R.string.edit_template_rule_end_time))
+            },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     TimePicker(state = pickerState)
@@ -536,28 +588,30 @@ private fun TemplateRuleEditorDialog(
                     onClick = {
                         val ms = ((pickerState.hour * 60L) + pickerState.minute) * 60_000L
                         if (isStart) startMs = ms else endMs = ms
+                        onClearDuplicateError()
                         pickingStart = null
                     }
                 ) {
-                    Text("OK")
+                    Text(stringResource(R.string.action_ok))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pickingStart = null }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
         )
     }
 }
 
+@Composable
 private fun formatRuleDays(daysValue: String?): String {
-    if (daysValue.isNullOrBlank()) return "Every day"
+    if (daysValue.isNullOrBlank()) return stringResource(R.string.edit_template_rule_every_day)
     val dayMap = DAY_OPTIONS.toMap()
     val labels = daysValue.split(",")
         .mapNotNull { it.trim().toIntOrNull() }
         .mapNotNull { dayMap[it] }
-    return if (labels.isEmpty()) "Every day" else labels.joinToString(", ")
+    return if (labels.isEmpty()) stringResource(R.string.edit_template_rule_every_day) else labels.joinToString(", ")
 }
 
 private fun formatMsToTime(msFromMidnight: Long): String {
@@ -596,13 +650,13 @@ fun WhatsAppPreviewBubble(messageText: String) {
                 ) {
                     Column {
                         Text(
-                            text = "Are you on your way?",
+                            text = stringResource(R.string.template_preview_incoming),
                             color = Color.Black,
                             fontSize = 15.sp
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "10:30 AM",
+                            text = stringResource(R.string.template_preview_time),
                             color = Color.Gray,
                             fontSize = 10.sp,
                             modifier = Modifier.align(Alignment.End)
@@ -638,7 +692,7 @@ fun WhatsAppPreviewBubble(messageText: String) {
                             modifier = Modifier.align(Alignment.End)
                         ) {
                             Text(
-                                text = "10:30 AM",
+                                text = stringResource(R.string.template_preview_time),
                                 color = Color.Gray,
                                 fontSize = 10.sp
                             )
