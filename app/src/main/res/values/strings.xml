@@ -16,9 +16,11 @@
     <!-- Main Screen -->
     <string name="main_status_offline">Service Offline</string>
     <string name="main_status_driving">Driving Detected</string>
+    <string name="main_status_manual_driving">Manual Driving Mode</string>
     <string name="main_status_monitoring">Monitoring Transitions</string>
     <string name="main_subtitle_offline">Enable monitoring to start automatic detection.</string>
     <string name="main_subtitle_driving">Auto-reply is active while you\'re driving.</string>
+    <string name="main_subtitle_manual_driving">Manual override active — auto-replies are on.</string>
     <string name="main_subtitle_monitoring">Monitoring for driving activity.</string>
     <string name="main_status_icon_cd">Status Icon</string>
     <string name="main_toggle_service_on_cd">Disable driving monitoring service</string>
@@ -36,6 +38,7 @@
     <string name="main_action_grant_listener">Grant Listener</string>
     <string name="main_action_rebind_listener">Rebind Listener</string>
     <string name="main_action_open_templates">Open Templates</string>
+    <string name="main_action_end_manual_mode">End Manual Mode</string>
 
     <!-- Readiness Blockers -->
     <string name="blocker_enable_service">Enable monitoring service</string>
@@ -69,7 +72,7 @@
     <string name="onboarding_mode_bluetooth_label">Bluetooth</string>
     <string name="onboarding_mode_bluetooth_desc">Select paired car Bluetooth devices in Settings → Automation.</string>
     <string name="onboarding_mode_manual_label">Manual</string>
-    <string name="onboarding_mode_manual_desc">Service stays ready; toggle driving mode in Settings → Debugging.</string>
+    <string name="onboarding_mode_manual_desc">Service stays ready; toggle driving mode anytime from the DriveReply Quick Settings tile.</string>
     <string name="onboarding_action_next">Next</string>
     <string name="onboarding_action_finish">Finish Setup</string>
 
@@ -245,6 +248,23 @@
     <string name="settings_auto_bt_empty">No paired Bluetooth devices found.</string>
     <string name="settings_auto_bt_unknown_device">Unknown Device</string>
     <string name="settings_auto_bt_battery_note">Tip: exempt DriveReply from battery optimization in Reliability so Bluetooth triggers wake reliably in the background.</string>
+    <string name="settings_auto_qs_tile_title">Quick Settings Tile</string>
+    <string name="settings_auto_qs_tile_desc">Add the DriveReply tile to Quick Settings for one-tap manual driving mode.</string>
+    <string name="settings_auto_qs_tile_legacy_desc">Swipe down twice from the top of your screen, tap Edit, and drag the DriveReply tile into Quick Settings.</string>
+    <string name="settings_auto_qs_tile_add_button">Add Tile</string>
+    <string name="settings_auto_qs_tile_added">Quick Settings tile added.</string>
+    <string name="settings_auto_qs_tile_already_added">Quick Settings tile is already in your Quick Settings panel.</string>
+    <string name="settings_auto_qs_tile_not_added">Quick Settings tile was not added.</string>
+    <string name="settings_auto_qs_tile_error">Could not request Quick Settings tile on this device.</string>
+
+    <!-- Quick Settings Tile -->
+    <string name="qs_tile_label">DriveReply</string>
+    <string name="qs_tile_subtitle_manual_override">Manual override</string>
+    <string name="qs_tile_subtitle_simulation">Simulation</string>
+    <string name="qs_tile_subtitle_auto_detected">Auto-detected</string>
+    <string name="qs_tile_subtitle_monitoring">Monitoring</string>
+    <string name="qs_tile_subtitle_off">Off</string>
+    <string name="qs_tile_subtitle_setup_required">Setup required</string>
 
     <!-- Settings: Reliability -->
     <string name="settings_reliability_hint">Mitigate background restrictions on your device.</string>

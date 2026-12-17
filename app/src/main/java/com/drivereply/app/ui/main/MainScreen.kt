@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -67,6 +68,7 @@ fun MainScreen(
         uiState = uiState,
         modifier = modifier,
         onToggleService = { viewModel.toggleService(it) },
+        onEndManualOverride = { viewModel.endManualOverride() },
         onItemClick = onItemClick,
         onSelectTemplate = { viewModel.setActiveTemplate(it) },
         onGrantListenerAccess = { viewModel.openNotificationListenerSettings() },
@@ -80,6 +82,7 @@ fun MainScreenContent(
     uiState: MainUiState,
     modifier: Modifier = Modifier,
     onToggleService: (Boolean) -> Unit = {},
+    onEndManualOverride: () -> Unit = {},
     onItemClick: (Any) -> Unit = {},
     onSelectTemplate: (String) -> Unit = {},
     onGrantListenerAccess: () -> Unit = {},
@@ -124,7 +127,9 @@ fun MainScreenContent(
             StatusCard(
                 isServiceEnabled = uiState.isServiceEnabled,
                 isDriving = uiState.isDriving,
-                onToggleService = onToggleService
+                isManualOverrideActive = uiState.isManualOverrideActive,
+                onToggleService = onToggleService,
+                onEndManualOverride = onEndManualOverride,
             )
 
             // Quick Stats
@@ -293,7 +298,9 @@ fun ReadinessCard(
 fun StatusCard(
     isServiceEnabled: Boolean,
     isDriving: Boolean,
-    onToggleService: (Boolean) -> Unit
+    onToggleService: (Boolean) -> Unit,
+    isManualOverrideActive: Boolean = false,
+    onEndManualOverride: () -> Unit = {},
 ) {
     // Only pulse the inner status icon while actively driving so interactive card controls stay steady
     val pulseScaleState: State<Float>? = if (isServiceEnabled && isDriving) {
@@ -337,12 +344,14 @@ fun StatusCard(
 
     val statusText = when {
         !isServiceEnabled -> stringResource(R.string.main_status_offline)
+        isManualOverrideActive -> stringResource(R.string.main_status_manual_driving)
         isDriving -> stringResource(R.string.main_status_driving)
         else -> stringResource(R.string.main_status_monitoring)
     }
 
     val subtitleText = when {
         !isServiceEnabled -> stringResource(R.string.main_subtitle_offline)
+        isManualOverrideActive -> stringResource(R.string.main_subtitle_manual_driving)
         isDriving -> stringResource(R.string.main_subtitle_driving)
         else -> stringResource(R.string.main_subtitle_monitoring)
     }
@@ -414,6 +423,20 @@ fun StatusCard(
                         uncheckedTrackColor = Color.White.copy(alpha = 0.35f)
                     )
                 )
+                if (isServiceEnabled && isManualOverrideActive) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = onEndManualOverride,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.7f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.main_action_end_manual_mode),
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
             }
         }
     }

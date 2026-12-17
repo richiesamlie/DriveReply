@@ -90,6 +90,8 @@ class DiagnosticsSettingsViewModel(application: Application) : AndroidViewModel(
             appendLine("installedTag=${updateController.state.value.installedTag}")
             appendLine("serviceEnabled=${preferencesManager.isServiceEnabled.first()}")
             appendLine("driving=${DriveReplyService.isDriving.value}")
+            appendLine("manualOverride=${DriveReplyService.isManualOverrideActive.value}")
+            appendLine("manualSimulation=${DriveReplyService.isManualSimulationActive.value}")
             appendLine("activityRecognitionEnabled=${preferencesManager.activityRecognitionEnabled.first()}")
             appendLine("listenerPermission=${PermissionHelper.hasNotificationListenerPermission(app)}")
             appendLine("listenerConnected=${WhatsAppNotificationListener.isListenerConnected.value}")

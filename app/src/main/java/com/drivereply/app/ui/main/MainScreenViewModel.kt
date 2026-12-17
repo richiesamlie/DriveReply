@@ -9,6 +9,7 @@ import com.drivereply.app.DriveReplyApplication
 import com.drivereply.app.R
 import com.drivereply.app.data.MessageTemplate
 import com.drivereply.app.service.DriveReplyService
+import com.drivereply.app.service.ManualDrivingController
 import com.drivereply.app.service.SupportedMessagingPackages
 import com.drivereply.app.service.WhatsAppNotificationListener
 import com.drivereply.app.util.DebugEventLogger
@@ -30,6 +31,7 @@ import java.time.ZoneId
 data class MainUiState(
     val isServiceEnabled: Boolean = false,
     val isDriving: Boolean = false,
+    val isManualOverrideActive: Boolean = false,
     val activeTemplate: MessageTemplate? = null,
     val templates: List<MessageTemplate> = emptyList(),
     val repliesToday: Int = 0,
@@ -55,6 +57,7 @@ data class SupportedAppDetection(
 private data class MainCoreState(
     val isServiceEnabled: Boolean,
     val isDriving: Boolean,
+    val isManualOverrideActive: Boolean,
     val isNotificationListenerConnected: Boolean,
     val activeTemplate: MessageTemplate?,
     val repliesToday: Int,
@@ -84,14 +87,18 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     @OptIn(ExperimentalCoroutinesApi::class)
     private val coreState: StateFlow<MainCoreState> = combine(
         preferencesManager.isServiceEnabled,
-        DriveReplyService.isDriving,
+        combine(
+            DriveReplyService.isDriving,
+            DriveReplyService.isManualOverrideActive
+        ) { driving, manualOverride -> driving to manualOverride },
         WhatsAppNotificationListener.isListenerConnected,
         messageTemplateDao.getActive(),
         _todayStartMs.flatMapLatest { replyLogDao.countSince(it) }
-    ) { enabled, driving, listenerConnected, activeTemplate, todayCount ->
+    ) { enabled, drivingState, listenerConnected, activeTemplate, todayCount ->
         MainCoreState(
             isServiceEnabled = enabled,
-            isDriving = driving,
+            isDriving = drivingState.first,
+            isManualOverrideActive = drivingState.second,
             isNotificationListenerConnected = listenerConnected,
             activeTemplate = activeTemplate,
             repliesToday = todayCount,
@@ -102,6 +109,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         MainCoreState(
             isServiceEnabled = false,
             isDriving = false,
+            isManualOverrideActive = false,
             isNotificationListenerConnected = false,
             activeTemplate = null,
             repliesToday = 0
@@ -119,6 +127,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         MainUiState(
             isServiceEnabled = core.isServiceEnabled,
             isDriving = core.isDriving,
+            isManualOverrideActive = core.isManualOverrideActive,
             activeTemplate = core.activeTemplate,
             templates = templates,
             repliesToday = core.repliesToday,
@@ -174,7 +183,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
 
     fun toggleService(enabled: Boolean) {
         viewModelScope.launch {
-            preferencesManager.setServiceEnabled(enabled)
+            preferencesManager.setServiceEnabledAndClearManualOverride(enabled)
             val context = getApplication<Application>()
             if (enabled) {
                 DriveReplyService.start(context)
@@ -183,6 +192,15 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
                 DriveReplyService.stop(context)
                 DebugEventLogger.log(TAG, "Service toggle OFF by user")
             }
+        }
+    }
+
+    fun endManualOverride() {
+        viewModelScope.launch {
+            ManualDrivingController.disableManualOverride(
+                context = getApplication(),
+                preferencesManager = preferencesManager,
+            )
         }
     }
 

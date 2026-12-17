@@ -83,7 +83,7 @@ This roadmap prioritizes reliability first, then UX clarity, then scale features
 
 ## Backlog (After Phase 4)
 
-- Quick Settings tile for instant manual override.
+- ~~Quick Settings tile for instant manual override~~ (Delivered — `DriveReplyTileService` + `MANUAL_OVERRIDE` state).
 - Optional Android Auto companion cues.
 - Context-aware reply personalization (only after reliability KPI holds).
 

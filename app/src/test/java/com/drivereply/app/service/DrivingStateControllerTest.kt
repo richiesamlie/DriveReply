@@ -146,4 +146,53 @@ class DrivingStateControllerTest {
         assertFalse(DriveReplyService.hasRepliedToConversation(key, expiredAt))
         assertTrue(DriveReplyService.markConversationReplied(key, expiredAt))
     }
+
+    @Test
+    fun manualOverride_blocksAutomaticStopAndPreservesActiveAutoSourcesOnRelease() {
+        DriveReplyService.setDrivingState(true, DrivingStateSource.BLUETOOTH, nowMs = 10_000L)
+        DriveReplyService.setDrivingState(true, DrivingStateSource.ACTIVITY_RECOGNITION, nowMs = 15_000L)
+        DriveReplyService.setDrivingState(true, DrivingStateSource.MANUAL_OVERRIDE, nowMs = 20_000L)
+        assertTrue(DriveReplyService.isDriving.value)
+        assertTrue(DriveReplyService.isManualOverrideActive.value)
+        assertFalse(DriveReplyService.isManualSimulationActive.value)
+
+        // Automatic stops cannot exit driving while manual override is active
+        DriveReplyService.setDrivingState(false, DrivingStateSource.ACTIVITY_RECOGNITION)
+        DriveReplyService.setDrivingState(false, DrivingStateSource.GPS_SPEED)
+        assertTrue(DriveReplyService.isDriving.value)
+        assertTrue(DriveReplyService.isManualOverrideActive.value)
+
+        // Releasing manual override preserves any still-active Bluetooth trigger
+        DriveReplyService.setDrivingState(false, DrivingStateSource.MANUAL_OVERRIDE)
+        assertFalse(DriveReplyService.isManualOverrideActive.value)
+        assertTrue(DriveReplyService.isDriving.value)
+
+        // Disconnecting Bluetooth now exits driving cleanly
+        DriveReplyService.setDrivingState(false, DrivingStateSource.BLUETOOTH)
+        assertFalse(DriveReplyService.isDriving.value)
+
+        // Re-enabling manual override also blocks DrivingStateSource.AUTOMATIC stop
+        DriveReplyService.setDrivingState(true, DrivingStateSource.MANUAL_OVERRIDE, nowMs = 30_000L)
+        DriveReplyService.setDrivingState(false, DrivingStateSource.AUTOMATIC)
+        assertTrue(DriveReplyService.isDriving.value)
+        DriveReplyService.setDrivingState(false, DrivingStateSource.MANUAL_OVERRIDE)
+        assertFalse(DriveReplyService.isDriving.value)
+    }
+
+    @Test
+    fun manualOverride_preservesCrossSessionCooldownUnlikeManualSimulation() {
+        val key = "com.whatsapp|contact:bob"
+        val t0 = 1_000_000L
+
+        assertTrue(DriveReplyService.markConversationReplied(key, t0))
+        DriveReplyService.setDrivingState(false, DrivingStateSource.AUTOMATIC, nowMs = t0 + 10_000L)
+
+        // Enabling MANUAL_OVERRIDE must preserve the 15-minute cooldown window
+        DriveReplyService.setDrivingState(true, DrivingStateSource.MANUAL_OVERRIDE, nowMs = t0 + 60_000L)
+        assertTrue(DriveReplyService.hasRepliedToConversation(key, t0 + 60_000L))
+
+        // Contrast with MANUAL_SIMULATION, which explicitly clears cooldown for developer testing
+        DriveReplyService.setDrivingState(true, DrivingStateSource.MANUAL_SIMULATION, nowMs = t0 + 61_000L)
+        assertFalse(DriveReplyService.hasRepliedToConversation(key, t0 + 61_000L))
+    }
 }

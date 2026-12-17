@@ -12,6 +12,7 @@ Built using **Kotlin**, **Jetpack Compose (Material 3)**, **Room Database**, **G
 - **Sensor Activity Transition**: Uses the Google Play Services Transition API to seamlessly enter driving mode when physical sensors detect a vehicle entry/exit.
 - **GPS Speed Activation**: Automatically launches driving protection when your speed exceeds a configurable threshold (15, 30, or 50 km/h; off by default) using `FusedLocationProviderClient` 10-second background location polling.
 - **Car Bluetooth Automation**: Automatically toggles driving protection on or off upon connecting to selected "Car Bluetooth" paired devices.
+- **Quick Settings Tile**: Toggle manual driving override directly from Android's Quick Settings shade (auto-starts monitoring when off, pauses active auto-detected rides, and preserves the 15-minute conversation cooldown). Long-pressing opens **Settings → Automation**.
 - **Vehicular Exit Debounce**: Employs a 2-minute delay before exiting the driving state. This keeps the auto-reply active during brief stops (e.g., stoplights, fuel stops) and avoids battery-draining state toggles.
 
 ### 💬 Platform & Multi-App Support
@@ -107,7 +108,6 @@ DriveReply is distributed directly via signed **GitHub Releases** (sideload / in
 ## Future Enhancements 🚀
 
 - 🧠 **Context-Aware Local AI Auto-Replies (Pending)**: Incorporate lightweight, privacy-focused on-device models to draft custom contextual replies to complex incoming messages.
-- 📱 **Quick Settings Tile**: Add a quick settings tile for fast manual overrides to force-activate or force-disable driving monitoring.
 - 🗺️ **Execution Roadmap**: See the phased delivery plan in **[docs/ROADMAP.md](docs/ROADMAP.md)**.
 
 ---

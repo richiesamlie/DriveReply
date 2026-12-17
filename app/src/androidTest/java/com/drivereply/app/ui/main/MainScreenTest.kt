@@ -7,6 +7,7 @@ import androidx.compose.ui.test.performClick
 import com.drivereply.app.Templates
 import com.drivereply.app.data.MessageTemplate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -76,6 +77,25 @@ class MainScreenTest {
         }
         composeTestRule.onNodeWithText("Open Templates").performClick()
         assertEquals(Templates, clickedKey)
+    }
+
+    @Test
+    fun manualOverrideState_rendersManualBannerAndEndAction() {
+        var endedManualMode = false
+        composeTestRule.setContent {
+            MainScreenContent(
+                uiState = MainUiState(
+                    isServiceEnabled = true,
+                    isDriving = true,
+                    isManualOverrideActive = true,
+                    isAutoReplyReady = true
+                ),
+                onEndManualOverride = { endedManualMode = true }
+            )
+        }
+        composeTestRule.onNodeWithText("Manual Driving Mode").assertExists()
+        composeTestRule.onNodeWithText("End Manual Mode").performClick()
+        assertTrue(endedManualMode)
     }
 }
 

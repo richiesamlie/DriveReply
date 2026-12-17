@@ -1,12 +1,15 @@
 package com.drivereply.app.ui.settings
 
 import android.Manifest
+import android.app.StatusBarManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.drawable.Icon
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -58,6 +61,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.drivereply.app.R
+import com.drivereply.app.service.DriveReplyTileService
 import com.drivereply.app.util.PermissionHelper
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -105,11 +109,17 @@ fun SettingsScreen(
     val copiedLogsNotice = stringResource(R.string.settings_debug_copied_logs)
     val copiedSnapshotNotice = stringResource(R.string.settings_debug_copied_snapshot)
     val noBrowserNotice = stringResource(R.string.settings_no_browser_notice)
+    val qsTileLabel = stringResource(R.string.qs_tile_label)
+    val qsTileAddedNotice = stringResource(R.string.settings_auto_qs_tile_added)
+    val qsTileAlreadyAddedNotice = stringResource(R.string.settings_auto_qs_tile_already_added)
+    val qsTileNotAddedNotice = stringResource(R.string.settings_auto_qs_tile_not_added)
+    val qsTileErrorNotice = stringResource(R.string.settings_auto_qs_tile_error)
 
     var pane by rememberSaveable { mutableStateOf(initialPane) }
     var copiedNotice by remember { mutableStateOf<String?>(null) }
     var diagnosticsSnapshot by remember { mutableStateOf(defaultSnapshotHint) }
     var pendingStartDownload by rememberSaveable { mutableStateOf(false) }
+    var tileAddStatusMessage by remember { mutableStateOf<String?>(null) }
 
     fun refreshAll() {
         setupViewModel.refreshSetupState()
@@ -285,6 +295,34 @@ fun SettingsScreen(
                     pairedDevices = pairedBluetoothDevices,
                     onToggleBluetooth = automationViewModel::toggleBluetoothDevice,
                     isBatteryOptimizationExempt = setupState.isBatteryOptimizationExempt,
+                    canRequestAddTile = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
+                    tileAddStatusMessage = tileAddStatusMessage,
+                    onRequestAddQuickSettingsTile = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            val statusBarManager = context.getSystemService(StatusBarManager::class.java)
+                            if (statusBarManager == null) {
+                                tileAddStatusMessage = qsTileErrorNotice
+                            } else {
+                                statusBarManager.requestAddTileService(
+                                    ComponentName(context, DriveReplyTileService::class.java),
+                                    qsTileLabel,
+                                    Icon.createWithResource(context, R.drawable.ic_qs_drive_reply),
+                                    ContextCompat.getMainExecutor(context),
+                                ) { resultCode ->
+                                    tileAddStatusMessage = when (resultCode) {
+                                        StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED ->
+                                            qsTileAddedNotice
+                                        StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED ->
+                                            qsTileAlreadyAddedNotice
+                                        StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED ->
+                                            qsTileNotAddedNotice
+                                        else ->
+                                            qsTileErrorNotice
+                                    }
+                                }
+                            }
+                        }
+                    },
                 )
                 SettingsPane.RELIABILITY -> SettingsReliabilityPane(
                     batteryExempt = setupState.isBatteryOptimizationExempt,

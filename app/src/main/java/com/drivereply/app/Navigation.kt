@@ -48,13 +48,14 @@ enum class Tab {
 
 @Composable
 fun MainNavigation(
-    openUpdatesToken: Int = 0,
-    onOpenUpdatesConsumed: () -> Unit = {}
+    targetSettingsPane: SettingsPane? = null,
+    openSettingsToken: Int = 0,
+    onOpenSettingsConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val app = remember(context) { context.applicationContext as DriveReplyApplication }
     var hasCompletedOnboarding by rememberSaveable { mutableStateOf<Boolean?>(null) }
-    var openSettingsToUpdates by rememberSaveable { mutableStateOf(false) }
+    var pendingSettingsPane by rememberSaveable { mutableStateOf<SettingsPane?>(null) }
 
     LaunchedEffect(app) {
         if (hasCompletedOnboarding == null) {
@@ -78,15 +79,15 @@ fun MainNavigation(
     key(rootKey) {
         val backStack = rememberNavBackStack(rootKey)
 
-        LaunchedEffect(openUpdatesToken, onboardingState) {
-            if (openUpdatesToken > 0) {
+        LaunchedEffect(openSettingsToken, targetSettingsPane, onboardingState) {
+            if (openSettingsToken > 0 && targetSettingsPane != null) {
                 if (onboardingState) {
-                    openSettingsToUpdates = true
+                    pendingSettingsPane = targetSettingsPane
                     if (backStack.lastOrNull() != Settings) {
                         backStack.add(Settings)
                     }
                 }
-                onOpenUpdatesConsumed()
+                onOpenSettingsConsumed()
             }
         }
 
@@ -98,7 +99,7 @@ fun MainNavigation(
             ),
             onBack = {
                 if (backStack.lastOrNull() == Settings) {
-                    openSettingsToUpdates = false
+                    pendingSettingsPane = null
                 }
                 if (backStack.size > 1) {
                     backStack.removeLastOrNull()
@@ -123,10 +124,10 @@ fun MainNavigation(
                 }
                 entry<Settings> {
                     SettingsScreen(
-                        initialPane = if (openSettingsToUpdates) SettingsPane.UPDATES_ABOUT else SettingsPane.HOME,
-                        onInitialPaneConsumed = { openSettingsToUpdates = false },
+                        initialPane = pendingSettingsPane ?: SettingsPane.HOME,
+                        onInitialPaneConsumed = { pendingSettingsPane = null },
                         onBack = {
-                            openSettingsToUpdates = false
+                            pendingSettingsPane = null
                             if (backStack.size > 1) {
                                 backStack.removeLastOrNull()
                             } else {

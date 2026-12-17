@@ -53,6 +53,7 @@ class DriveReplyService : Service() {
         ACTIVITY_RECOGNITION,
         BLUETOOTH,
         GPS_SPEED,
+        MANUAL_OVERRIDE,
         MANUAL_SIMULATION
     }
 
@@ -65,11 +66,17 @@ class DriveReplyService : Service() {
         private const val LISTENER_REBIND_COOLDOWN_MS = 30_000L
         internal const val EXIT_DEBOUNCE_MS = 2 * 60 * 1000L // 2 minutes
         internal const val CONVERSATION_COOLDOWN_MS = 15 * 60 * 1000L // 15 minutes
+        private const val DEFAULT_NOTIFICATION_TEXT = "Service active — waiting for driving detection"
+        private const val MANUAL_OVERRIDE_NOTIFICATION_TEXT = "Manual driving mode active — auto-reply enabled"
 
         private val _isDriving = MutableStateFlow(false)
         val isDriving: StateFlow<Boolean> = _isDriving.asStateFlow()
         private val _manualSimulationOverride = MutableStateFlow(false)
         val isManualSimulationActive: StateFlow<Boolean> = _manualSimulationOverride.asStateFlow()
+        private val _manualOverride = MutableStateFlow(false)
+        val isManualOverrideActive: StateFlow<Boolean> = _manualOverride.asStateFlow()
+        private val _isServiceRunning = MutableStateFlow(false)
+        val isServiceRunning: StateFlow<Boolean> = _isServiceRunning.asStateFlow()
         private val _activeSources: MutableSet<DrivingStateSource> = ConcurrentHashMap.newKeySet()
         private val _connectedBluetoothDevices: MutableSet<String> = ConcurrentHashMap.newKeySet()
         private val activityExitHandler = Handler(Looper.getMainLooper())
@@ -147,11 +154,10 @@ class DriveReplyService : Service() {
             _lastReplyTimestampByConversation.merge(dedupeKey, timestampMs, ::maxOf)
         }
 
-        fun clearRepliedContacts() {
+        fun clearRepliedContacts(nowMs: Long = System.currentTimeMillis()) {
             _repliedContacts.clear()
-            val now = System.currentTimeMillis()
             _lastReplyTimestampByConversation.entries.removeIf { (_, timestamp) ->
-                (now - timestamp) >= CONVERSATION_COOLDOWN_MS
+                (nowMs - timestamp) >= CONVERSATION_COOLDOWN_MS
             }
         }
 
@@ -161,11 +167,20 @@ class DriveReplyService : Service() {
             source: DrivingStateSource = DrivingStateSource.AUTOMATIC,
             nowMs: Long = System.currentTimeMillis()
         ) {
-            if (source != DrivingStateSource.MANUAL_SIMULATION && _manualSimulationOverride.value && !driving) {
+            val isManualSource =
+                source == DrivingStateSource.MANUAL_SIMULATION ||
+                    source == DrivingStateSource.MANUAL_OVERRIDE
+
+            if (!isManualSource && (_manualSimulationOverride.value || _manualOverride.value) && !driving) {
                 _activeSources.remove(source)
+                if (source == DrivingStateSource.AUTOMATIC) {
+                    _activeSources.remove(DrivingStateSource.ACTIVITY_RECOGNITION)
+                    _activeSources.remove(DrivingStateSource.BLUETOOTH)
+                    _activeSources.remove(DrivingStateSource.GPS_SPEED)
+                }
                 DebugEventLogger.log(
                     TAG,
-                    "Ignored automatic stop from $source while manual simulation override is active"
+                    "Ignored automatic stop from $source while manual override is active"
                 )
                 return
             }
@@ -179,6 +194,13 @@ class DriveReplyService : Service() {
                 } else {
                     _activeSources.remove(DrivingStateSource.MANUAL_SIMULATION)
                     _activeSources.remove(DrivingStateSource.AUTOMATIC)
+                }
+            } else if (source == DrivingStateSource.MANUAL_OVERRIDE) {
+                _manualOverride.value = driving
+                if (driving) {
+                    _activeSources.add(DrivingStateSource.MANUAL_OVERRIDE)
+                } else {
+                    _activeSources.remove(DrivingStateSource.MANUAL_OVERRIDE)
                 }
             } else if (source == DrivingStateSource.AUTOMATIC) {
                 if (driving) {
@@ -200,7 +222,7 @@ class DriveReplyService : Service() {
             val wasDriving = _isDriving.value
             val nextDriving = _activeSources.isNotEmpty()
             if (!wasDriving && nextDriving) {
-                clearRepliedContacts()
+                clearRepliedContacts(nowMs)
             }
             if ((!wasDriving && nextDriving) || (source == DrivingStateSource.MANUAL_SIMULATION && driving)) {
                 _drivingStartedAtMs = nowMs
@@ -210,15 +232,29 @@ class DriveReplyService : Service() {
 
             DebugEventLogger.log(
                 TAG,
-                "Driving state -> $nextDriving (source=$source, activeSources=$_activeSources, manualOverride=${_manualSimulationOverride.value})"
+                "Driving state -> $nextDriving (source=$source, activeSources=$_activeSources, manualOverride=${_manualOverride.value}, manualSimulation=${_manualSimulationOverride.value})"
             )
             _isDriving.value = nextDriving
 
             if (source == DrivingStateSource.MANUAL_SIMULATION) {
                 if (driving) {
                     setNotificationText("Manual driving simulation active 🚗")
-                } else if (!nextDriving) {
-                    setNotificationText("Service active — waiting for driving detection")
+                } else if (_manualOverride.value) {
+                    setNotificationText(MANUAL_OVERRIDE_NOTIFICATION_TEXT)
+                } else if (nextDriving) {
+                    setNotificationText("Driving detected — auto-reply active 🚗")
+                } else {
+                    setNotificationText(DEFAULT_NOTIFICATION_TEXT)
+                }
+            } else if (source == DrivingStateSource.MANUAL_OVERRIDE) {
+                if (driving) {
+                    setNotificationText(MANUAL_OVERRIDE_NOTIFICATION_TEXT)
+                } else if (_manualSimulationOverride.value) {
+                    setNotificationText("Manual driving simulation active 🚗")
+                } else if (nextDriving) {
+                    setNotificationText("Driving detected — auto-reply active 🚗")
+                } else {
+                    setNotificationText(DEFAULT_NOTIFICATION_TEXT)
                 }
             }
         }
@@ -263,6 +299,7 @@ class DriveReplyService : Service() {
             _activeSources.clear()
             _connectedBluetoothDevices.clear()
             _manualSimulationOverride.value = false
+            _manualOverride.value = false
             _isDriving.value = false
             _drivingStartedAtMs = 0L
         }
@@ -298,6 +335,8 @@ class DriveReplyService : Service() {
         internal fun resetStateForTest() {
             cancelActivityExitDebounce()
             clearAllDrivingState()
+            _isServiceRunning.value = false
+            _notificationText.value = DEFAULT_NOTIFICATION_TEXT
             _repliedContacts.clear()
             _lastReplyTimestampByConversation.clear()
         }
@@ -323,6 +362,7 @@ class DriveReplyService : Service() {
             } catch (e: Exception) {
                 DebugEventLogger.log(TAG, "Foreground service stop failed", e)
             }
+            _isServiceRunning.value = false
             clearAllDrivingState()
             DebugEventLogger.log(TAG, "Foreground service stop requested")
         }
@@ -348,6 +388,7 @@ class DriveReplyService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        _isServiceRunning.value = true
         DebugEventLogger.log(TAG, "Service created")
         createNotificationChannel()
         promoteToForeground(includeLocation = false)
@@ -402,6 +443,18 @@ class DriveReplyService : Service() {
             }
             .launchIn(serviceScope)
 
+        app.preferencesManager.manualOverrideActive
+            .onEach { overrideActive ->
+                if (overrideActive) {
+                    if (!_manualOverride.value) {
+                        setDrivingState(true, DrivingStateSource.MANUAL_OVERRIDE)
+                    }
+                } else if (_manualOverride.value) {
+                    setDrivingState(false, DrivingStateSource.MANUAL_OVERRIDE)
+                }
+            }
+            .launchIn(serviceScope)
+
         _triggerSyncRequests
             .onEach {
                 syncTriggersNow()
@@ -417,6 +470,7 @@ class DriveReplyService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        _isServiceRunning.value = false
         cancelActivityExitDebounce()
         stopListenerHealthWatchdog()
         unregisterActivityTransitions()

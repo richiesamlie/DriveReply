@@ -11,7 +11,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
@@ -44,6 +46,9 @@ internal fun SettingsAutomationPane(
     pairedDevices: List<Pair<String, String>>,
     onToggleBluetooth: (String) -> Unit,
     isBatteryOptimizationExempt: Boolean,
+    canRequestAddTile: Boolean,
+    tileAddStatusMessage: String?,
+    onRequestAddQuickSettingsTile: () -> Unit,
 ) {
     PaneHint(stringResource(R.string.settings_auto_hint))
     Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
@@ -160,6 +165,40 @@ internal fun SettingsAutomationPane(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
+    Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.settings_auto_qs_tile_title),
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = stringResource(
+                    if (canRequestAddTile) R.string.settings_auto_qs_tile_desc
+                    else R.string.settings_auto_qs_tile_legacy_desc
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (canRequestAddTile) {
+                Button(
+                    onClick = onRequestAddQuickSettingsTile,
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Text(stringResource(R.string.settings_auto_qs_tile_add_button))
+                }
+            }
+            if (!tileAddStatusMessage.isNullOrBlank()) {
+                Text(
+                    text = tileAddStatusMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.tertiary,
+                )
+            }
         }
     }
 }

@@ -2,6 +2,7 @@ package com.drivereply.app
 
 import android.content.Intent
 import android.os.Bundle
+import android.service.quicksettings.TileService
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -10,23 +11,31 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.drivereply.app.theme.DriveReplyTheme
+import com.drivereply.app.ui.settings.SettingsPane
 import com.drivereply.app.util.ApkUpdateInstaller
 
 class MainActivity : ComponentActivity() {
   companion object {
-    private const val STATE_OPEN_UPDATES_TOKEN = "state_open_updates_token"
+    private const val STATE_OPEN_SETTINGS_TOKEN = "state_open_settings_token"
+    private const val STATE_TARGET_SETTINGS_PANE = "state_target_settings_pane"
   }
 
-  private var openUpdatesToken by mutableIntStateOf(0)
+  private var openSettingsToken by mutableIntStateOf(0)
+  private var targetSettingsPane by mutableStateOf<SettingsPane?>(null)
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    openUpdatesToken = savedInstanceState?.getInt(STATE_OPEN_UPDATES_TOKEN, 0) ?: 0
-    if (consumeOpenUpdatesExtra(intent)) {
-      openUpdatesToken += 1
+    openSettingsToken = savedInstanceState?.getInt(STATE_OPEN_SETTINGS_TOKEN, 0) ?: 0
+    targetSettingsPane = savedInstanceState
+      ?.getString(STATE_TARGET_SETTINGS_PANE)
+      ?.let { savedName -> SettingsPane.entries.firstOrNull { it.name == savedName } }
+    consumeTargetSettingsPane(intent)?.let { pane ->
+      targetSettingsPane = pane
+      openSettingsToken += 1
     }
 
     enableEdgeToEdge()
@@ -34,8 +43,12 @@ class MainActivity : ComponentActivity() {
       DriveReplyTheme {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
           MainNavigation(
-              openUpdatesToken = openUpdatesToken,
-              onOpenUpdatesConsumed = { openUpdatesToken = 0 }
+              targetSettingsPane = targetSettingsPane,
+              openSettingsToken = openSettingsToken,
+              onOpenSettingsConsumed = {
+                openSettingsToken = 0
+                targetSettingsPane = null
+              }
           )
         }
       }
@@ -44,22 +57,28 @@ class MainActivity : ComponentActivity() {
 
   override fun onSaveInstanceState(outState: Bundle) {
     super.onSaveInstanceState(outState)
-    outState.putInt(STATE_OPEN_UPDATES_TOKEN, openUpdatesToken)
+    outState.putInt(STATE_OPEN_SETTINGS_TOKEN, openSettingsToken)
+    targetSettingsPane?.let { outState.putString(STATE_TARGET_SETTINGS_PANE, it.name) }
   }
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     setIntent(intent)
-    if (consumeOpenUpdatesExtra(intent)) {
-      openUpdatesToken += 1
+    consumeTargetSettingsPane(intent)?.let { pane ->
+      targetSettingsPane = pane
+      openSettingsToken += 1
     }
   }
 
-  private fun consumeOpenUpdatesExtra(intent: Intent?): Boolean {
+  private fun consumeTargetSettingsPane(intent: Intent?): SettingsPane? {
     if (intent?.getBooleanExtra(ApkUpdateInstaller.EXTRA_OPEN_UPDATES, false) == true) {
       intent.removeExtra(ApkUpdateInstaller.EXTRA_OPEN_UPDATES)
-      return true
+      return SettingsPane.UPDATES_ABOUT
     }
-    return false
+    if (intent?.action == TileService.ACTION_QS_TILE_PREFERENCES) {
+      intent.action = null
+      return SettingsPane.AUTOMATION
+    }
+    return null
   }
 }

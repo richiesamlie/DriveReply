@@ -1,6 +1,6 @@
 # DriveReply Progress Log
 
-Last updated: December 14, 2026
+Last updated: December 17, 2026
 
 ## Summary
 
@@ -20,7 +20,8 @@ This log tracks delivered work against the roadmap phases in `docs/ROADMAP.md`.
 - Expanded supported package detection for 9 messaging apps (WhatsApp, WhatsApp Business, Telegram, Telegram X, Signal, Messenger, Google/Samsung/AOSP Messages).
 - Hardened notification listener behavior, delayed watchdog rebind recovery, and Android 14/15 `specialUse|location` foreground service compliance.
 - Added `MessagingStyle` + `EXTRA_SELF_DISPLAY_NAME` self-message guard, conversation-level dedupe, and cross-session cooldown for replies.
-- Centralized multi-trigger driving state (`ACTIVITY_RECOGNITION`, `BLUETOOTH`, `GPS_SPEED`, `MANUAL_SIMULATION`) and 2-minute exit debounce in `DriveReplyService`.
+- Centralized multi-trigger driving state (`ACTIVITY_RECOGNITION`, `BLUETOOTH`, `GPS_SPEED`, `MANUAL_OVERRIDE`, `MANUAL_SIMULATION`) and 2-minute exit debounce in `DriveReplyService`.
+- Added Quick Settings tile (`DriveReplyTileService`) for one-tap manual driving override (auto-start/stop monitoring, pause auto-detected rides, lock-screen toggle support, long-press deep link to `Settings → Automation`, API 33+ tile-pin prompt, process-kill persistence with reboot auto-clear).
 - Upgraded Room DB to v5 (`MIGRATION_4_5` `ON DELETE CASCADE`, `exportSchema = true`) with synchronous default template prepopulation, indexed queries, case-insensitive contact rule matching, and automatic log retention pruning.
 
 ### Hardening, Refactoring & Test Expansion
