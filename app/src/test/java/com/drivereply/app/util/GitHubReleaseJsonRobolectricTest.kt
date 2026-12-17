@@ -2,6 +2,7 @@ package com.drivereply.app.util
 
 import android.app.Application
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -68,5 +69,29 @@ class GitHubReleaseJsonRobolectricTest {
 
         val result = GitHubReleaseChecker.parseReleaseJson(json, "v2.0.51")
         assertNull(result.checksumsDownloadUrl)
+    }
+
+    @Test
+    fun parseReleaseJson_matchingInstalledTagProducesNoFalseUpdatePrompt() {
+        val installedStable = AppUpdateController.formatInstalledGitHubStyleTag("2.0.54", 54L)
+        val stableJson = """
+            {
+              "tag_name": "v2.0.54",
+              "html_url": "https://github.com/richiesamlie/DriveReply/releases/tag/v2.0.54",
+              "assets": []
+            }
+        """.trimIndent()
+        assertFalse(GitHubReleaseChecker.parseReleaseJson(stableJson, installedStable).hasUpdate)
+
+        val installedRc = AppUpdateController.formatInstalledGitHubStyleTag("2.0.54-rc1", 54L)
+        val rcJson = """
+            {
+              "tag_name": "v2.0.54-rc1",
+              "html_url": "https://github.com/richiesamlie/DriveReply/releases/tag/v2.0.54-rc1",
+              "assets": []
+            }
+        """.trimIndent()
+        assertFalse(GitHubReleaseChecker.parseReleaseJson(rcJson, installedRc).hasUpdate)
+        assertTrue(GitHubReleaseChecker.parseReleaseJson(stableJson, installedRc).hasUpdate)
     }
 }

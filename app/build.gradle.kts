@@ -1,5 +1,7 @@
+import org.gradle.api.GradleException
 import org.gradle.api.tasks.Input
 import org.gradle.process.CommandLineArgumentProvider
+import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
 import java.io.File
 import java.util.Properties
 
@@ -15,6 +17,7 @@ plugins {
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
   alias(libs.plugins.ksp)
+  jacoco
 }
 
 val keystorePropertiesFile = rootProject.file("keystore.properties")
@@ -23,10 +26,27 @@ if (keystorePropertiesFile.exists()) {
     keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
 }
 
-val releaseVersionCode: Int = System.getenv("RELEASE_VERSION_CODE")
-    ?.toIntOrNull()
-    ?.coerceAtLeast(1)
-    ?: 53
+val rawReleaseVersionCode: String? = providers.environmentVariable("RELEASE_VERSION_CODE").orNull
+val rawReleaseVersionName: String? = providers.environmentVariable("RELEASE_VERSION_NAME").orNull
+
+if (rawReleaseVersionName != null && rawReleaseVersionCode == null) {
+    throw GradleException(
+        "RELEASE_VERSION_NAME='$rawReleaseVersionName' was set without RELEASE_VERSION_CODE. " +
+            "Set both env vars together."
+    )
+}
+
+val releaseVersionCode: Int = if (rawReleaseVersionCode != null) {
+    val parsed = rawReleaseVersionCode.trim().toIntOrNull()
+    if (parsed == null || parsed < 1) {
+        throw GradleException(
+            "Invalid RELEASE_VERSION_CODE='$rawReleaseVersionCode'. Must be a positive integer (>= 1)."
+        )
+    }
+    parsed
+} else {
+    54
+}
 
 // DriveReply 2.0 ships under a new applicationId: `com.drivereply.app`.
 // (The pre-2.0 package `com.example.drivereply` was a Play-blocking
@@ -36,9 +56,24 @@ val releaseVersionCode: Int = System.getenv("RELEASE_VERSION_CODE")
 // (the OS will refuse "App not installed" otherwise, because the
 // 1.x and 2.x builds have different applicationIds and therefore
 // different package identities, even though they share a signature).
-val releaseVersionName: String = System.getenv("RELEASE_VERSION_NAME")
-    ?.takeIf { it.isNotBlank() }
-    ?: "2.0.$releaseVersionCode"
+val releaseVersionName: String = if (rawReleaseVersionName != null) {
+    val trimmed = rawReleaseVersionName.trim()
+    val match = Regex("""^(\d+)\.(\d+)\.(\d+)(?:-[a-zA-Z0-9._-]+)?$""").matchEntire(trimmed)
+        ?: throw GradleException(
+            "Invalid RELEASE_VERSION_NAME='$rawReleaseVersionName'. " +
+                "Expected <major>.<minor>.<versionCode>(-<suffix>)? with no leading 'v'."
+        )
+    val patchCode = match.groupValues[3].toIntOrNull()
+    if (patchCode != releaseVersionCode) {
+        throw GradleException(
+            "Version alignment mismatch: RELEASE_VERSION_NAME='$trimmed' has patch '$patchCode', " +
+                "but RELEASE_VERSION_CODE is '$releaseVersionCode'."
+        )
+    }
+    trimmed
+} else {
+    "2.0.$releaseVersionCode"
+}
 
 android {
     namespace = "com.drivereply.app"
@@ -83,6 +118,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            enableUnitTestCoverage = true
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -137,6 +175,10 @@ android {
                     "--add-opens=java.desktop/java.awt.font=ALL-UNNAMED",
                     "--add-opens=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED"
                 )
+                it.extensions.findByType(JacocoTaskExtension::class.java)?.apply {
+                    isIncludeNoLocationClasses = true
+                    excludes = listOf("jdk.internal.*")
+                }
             }
         }
     }

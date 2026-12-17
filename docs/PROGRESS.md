@@ -30,6 +30,8 @@ This log tracks delivered work against the roadmap phases in `docs/ROADMAP.md`.
 - Hoisted in-app APK update lifecycle into application-scoped `AppUpdateController` with `SHA256SUMS.txt` verification and dismissible ready-to-install notifications.
 - Split monolithic Settings screen/ViewModel into focused pane files and ViewModels, added dynamic setup requirement evaluation + inline speed/Bluetooth guidance, surfaced app badges in Reply Log, and centralized UI copy in `strings.xml`.
 - Enabled Room schema export (`5.json`) and added Robolectric + `room-testing` unit tests covering Room `v1 → v5` migrations, real Android `Notification`/`MessagingStyle` payloads, `SHA256SUMS.txt` verification, and setup requirement rules.
+- Added a full 9-app notification payload matrix (`NotificationPayloadRobolectricTest`) and end-to-end `WhatsAppNotificationListener` pipeline tests (`WhatsAppNotificationListenerPipelineTest` with in-memory Room, DataStore, and `RemoteInput` verification), and normalized unread-count suffixes in `buildDedupeKey` and direct title fallbacks.
+- Extracted and unit-tested `AppUpdateController.formatInstalledGitHubStyleTag`, added fail-fast `RELEASE_VERSION_*` invariant validation in `app/build.gradle.kts`, added `tools/verify_release_apk.py` (`aapt2` + `output-metadata.json` + `SHA256SUMS.txt`) and `tools/generate_ci_summary.py` (JUnit + JaCoCo summary) wired into `ci.yml` and `release.yml`, and documented manual update QA in `docs/UPDATE_FLOW_QA_CHECKLIST.md`.
 
 - Added opt-in in-app debug log ring buffer (`MAX_ENTRIES = 500`, disabled by default for privacy, auto-cleared on disable) with PII redaction, viewer, copy, and clear actions.
 - Added quick diagnostics snapshot export in Settings → Debugging.
@@ -64,6 +66,4 @@ This log tracks delivered work against the roadmap phases in `docs/ROADMAP.md`.
 
 ## Remaining Work (Short List)
 
-- Validate reliability exit criteria on more physical devices/OEMs.
-- Add broader automated tests for listener and notification payload variants.
-- Add CI guard checks for release tag/version alignment assertions.
+- Validate reliability exit criteria and update-flow QA (`docs/PHASE1_RELIABILITY_CHECKLIST.md`, `docs/UPDATE_FLOW_QA_CHECKLIST.md`) on more physical devices/OEMs.

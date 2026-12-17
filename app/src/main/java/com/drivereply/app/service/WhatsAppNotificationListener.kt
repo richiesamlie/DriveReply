@@ -9,6 +9,7 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import com.drivereply.app.DriveReplyApplication
+import com.drivereply.app.data.AppDatabase
 import com.drivereply.app.data.MessageTemplate
 import com.drivereply.app.data.PreferencesManager
 import com.drivereply.app.data.ReplyLogEntry
@@ -18,8 +19,10 @@ import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
@@ -61,9 +64,29 @@ class WhatsAppNotificationListener : NotificationListenerService() {
     private lateinit var preferencesManager: PreferencesManager
     private val preDrivingSnapshots = ConcurrentHashMap<String, NotificationMessageSnapshot>()
 
+    internal var ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    internal var preferencesManagerOverride: PreferencesManager? = null
+    internal var databaseOverride: AppDatabase? = null
+    internal var nowProvider: () -> java.time.LocalDateTime = { java.time.LocalDateTime.now() }
+    internal var nowMsProvider: () -> Long = { System.currentTimeMillis() }
+    internal var replySender: ((Notification.Action, android.content.Intent) -> Unit)? = null
+    internal var activeNotificationsProvider: (() -> Array<StatusBarNotification>?)? = null
+
+    private fun resolvePreferencesManager(): PreferencesManager =
+        preferencesManagerOverride ?: preferencesManager
+
+    private fun resolveDatabase(): AppDatabase =
+        databaseOverride ?: (application as DriveReplyApplication).database
+
+    internal fun setListenerConnectedForTest(connected: Boolean) {
+        _isListenerConnected.value = connected
+    }
+
     override fun onCreate() {
         super.onCreate()
-        preferencesManager = (application as DriveReplyApplication).preferencesManager
+        if (preferencesManagerOverride == null) {
+            preferencesManager = (application as DriveReplyApplication).preferencesManager
+        }
         serviceScope.launch {
             var wasDriving = DriveReplyService.isDriving.value
             DriveReplyService.isDriving.collect { driving ->
@@ -97,6 +120,10 @@ class WhatsAppNotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        handleNotificationPosted(sbn)
+    }
+
+    internal fun handleNotificationPosted(sbn: StatusBarNotification): Job? {
         val packageName = sbn.packageName
         val isSupportedPackage = SupportedMessagingPackages.contains(packageName)
         val isWhatsAppLike = packageName.contains("whatsapp", ignoreCase = true)
@@ -109,18 +136,18 @@ class WhatsAppNotificationListener : NotificationListenerService() {
             )
         }
 
-        if (!isSupportedPackage) return
+        if (!isSupportedPackage) return null
 
         // Skip group summary notifications
         if (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) {
             DebugEventLogger.log(TAG, "Skip group summary package=$packageName, key=$redactedKey")
-            return
+            return null
         }
 
         val extras = sbn.notification.extras
         if (extras == null) {
             DebugEventLogger.log(TAG, "Skip: notification extras missing package=$packageName, key=$redactedKey")
-            return
+            return null
         }
         val contactName = extractContactName(packageName, sbn.notification, extras) ?: sbn.key
         val dedupeKey = buildDedupeKey(sbn, extras, contactName)
@@ -131,7 +158,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         if (!DriveReplyService.isDriving.value) {
             preDrivingSnapshots[dedupeKey] = snapshot
             DebugEventLogger.log(TAG, "Skip: driving mode OFF package=$packageName, key=$redactedKey")
-            return
+            return null
         }
 
         val skipReason = shouldSkipAsPreDrivingMessage(
@@ -144,13 +171,14 @@ class WhatsAppNotificationListener : NotificationListenerService() {
                 TAG,
                 "Skip pre-driving notification reason=$skipReason package=$packageName key=$redactedKey"
             )
-            return
+            return null
         }
 
         DebugEventLogger.log(TAG, "Notif received package=$packageName, key=$redactedKey")
 
-        serviceScope.launch {
-            if (!preferencesManager.isServiceEnabled.first()) {
+        return serviceScope.launch(ioDispatcher) {
+            val prefs = resolvePreferencesManager()
+            if (!prefs.isServiceEnabled.first()) {
                 DebugEventLogger.log(TAG, "Skip: monitoring service OFF package=$packageName key=$redactedKey")
                 return@launch
             }
@@ -162,24 +190,25 @@ class WhatsAppNotificationListener : NotificationListenerService() {
 
             // Check group chat preference
             val isGroupConversation = isLikelyGroupConversation(sbn.packageName, sbn.notification, extras)
-            val replyInGroups = preferencesManager.replyInGroupChats.first()
+            val replyInGroups = prefs.replyInGroupChats.first()
             if (isGroupConversation && !replyInGroups) {
                 DebugEventLogger.log(TAG, "Skip group conversation package=$packageName")
                 return@launch
             }
 
-            val app = application as DriveReplyApplication
+            val database = resolveDatabase()
 
             // Check if already replied to this conversation in this driving session or cooldown window
-            if (DriveReplyService.hasRepliedToConversation(dedupeKey)) {
+            val checkNowMs = nowMsProvider()
+            if (DriveReplyService.hasRepliedToConversation(dedupeKey, checkNowMs)) {
                 DebugEventLogger.log(TAG, "Skip duplicate conversation key=$redactedDedupeKey")
                 return@launch
             }
             if (!DriveReplyService.isManualSimulationActive.value) {
-                val recentReplyAt = app.database.replyLogDao().getLatestTimestampForContact(
+                val recentReplyAt = database.replyLogDao().getLatestTimestampForContact(
                     packageName = packageName,
                     contactName = contactName,
-                    sinceMs = System.currentTimeMillis() - DriveReplyService.CONVERSATION_COOLDOWN_MS
+                    sinceMs = checkNowMs - DriveReplyService.CONVERSATION_COOLDOWN_MS
                 )
                 if (recentReplyAt != null && recentReplyAt > 0L) {
                     DriveReplyService.recordExternalReplyTimestamp(dedupeKey, recentReplyAt)
@@ -195,9 +224,9 @@ class WhatsAppNotificationListener : NotificationListenerService() {
             var templateSource = "ACTIVE_DEFAULT"
 
             // 1. Resolve template using custom rules
-            val rules = app.database.templateRuleDao().getRulesForContact(contactName)
+            val rules = database.templateRuleDao().getRulesForContact(contactName)
             if (rules.isNotEmpty()) {
-                val now = java.time.LocalDateTime.now()
+                val now = nowProvider()
                 val currentDayOfWeek = now.dayOfWeek.value // 1 = Monday, 7 = Sunday
                 val localTime = now.toLocalTime()
                 val currentMsSinceMidnight = (localTime.toSecondOfDay() * 1000L) + (localTime.nano / 1000000L)
@@ -210,7 +239,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
                 )
 
                 val matchedTemplate = matchingRules.firstNotNullOfOrNull { rule ->
-                    app.database.messageTemplateDao().getById(rule.templateId)
+                    database.messageTemplateDao().getById(rule.templateId)
                 }
                 if (matchedTemplate != null) {
                     template = matchedTemplate
@@ -220,7 +249,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
 
             // Fallback to active global template if no rule matched
             if (template == null) {
-                template = app.database.messageTemplateDao().getActiveSuspend()
+                template = database.messageTemplateDao().getActiveSuspend()
             }
 
             if (template == null) {
@@ -254,7 +283,8 @@ class WhatsAppNotificationListener : NotificationListenerService() {
                 return@launch
             }
 
-            if (!DriveReplyService.markConversationReplied(dedupeKey)) {
+            val sendNowMs = nowMsProvider()
+            if (!DriveReplyService.markConversationReplied(dedupeKey, sendNowMs)) {
                 DebugEventLogger.log(TAG, "Skip duplicate conversation key=$redactedDedupeKey (race)")
                 return@launch
             }
@@ -274,7 +304,12 @@ class WhatsAppNotificationListener : NotificationListenerService() {
 
             // Send the reply; only roll back dedupe if PendingIntent.send() itself fails.
             try {
-                replyAction.actionIntent.send(this@WhatsAppNotificationListener, 0, fillInIntent)
+                val sender = replySender
+                if (sender != null) {
+                    sender.invoke(replyAction, fillInIntent)
+                } else {
+                    replyAction.actionIntent.send(this@WhatsAppNotificationListener, 0, fillInIntent)
+                }
                 DebugEventLogger.log(
                     TAG,
                     "Auto-reply sent package=$packageName template=${template.name}"
@@ -294,18 +329,19 @@ class WhatsAppNotificationListener : NotificationListenerService() {
 
             // Log the reply and enforce retention policy independently from send deduplication.
             try {
-                val replyLogDao = app.database.replyLogDao()
+                val replyLogDao = database.replyLogDao()
                 replyLogDao.insert(
                     ReplyLogEntry(
                         contactName = contactName,
                         templateName = template.name,
                         messageSent = template.body,
-                        packageName = packageName
+                        packageName = packageName,
+                        timestamp = sendNowMs
                     )
                 )
-                val retentionDays = preferencesManager.logRetentionDays.first()
+                val retentionDays = prefs.logRetentionDays.first()
                 if (retentionDays > 0) {
-                    val threshold = System.currentTimeMillis() - (retentionDays.toLong() * 24 * 60 * 60 * 1000L)
+                    val threshold = nowMsProvider() - (retentionDays.toLong() * 24 * 60 * 60 * 1000L)
                     replyLogDao.deleteOlderThan(threshold)
                 }
             } catch (e: CancellationException) {
@@ -363,6 +399,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         val conversationTitle = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)
             ?.toString()
             ?.trim()
+            ?.let(::stripUnreadCountSuffix)
             ?.takeIf { it.isNotEmpty() }
         return buildDedupeKey(
             packageName = sbn.packageName,
@@ -564,13 +601,13 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         return null
     }
 
-    private fun snapshotActiveNotifications(
+    internal fun snapshotActiveNotifications(
         clearFirst: Boolean,
         onlyBeforeMs: Long? = null
     ) {
         if (!_isListenerConnected.value) return
         val notifications = try {
-            activeNotifications
+            activeNotificationsProvider?.invoke() ?: activeNotifications
         } catch (_: Exception) {
             return
         } ?: return
@@ -648,7 +685,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
             extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE),
             extras.getCharSequence(Notification.EXTRA_SUB_TEXT)
         ).mapNotNull { value ->
-            value?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+            value?.toString()?.trim()?.let(::stripUnreadCountSuffix)?.takeIf { it.isNotEmpty() }
         }
         if (directCandidates.isNotEmpty()) {
             return directCandidates.first()

@@ -40,11 +40,32 @@ jobs:
       - name: Unit Tests
         run: ./gradlew testDebugUnitTest --console=plain
 
+      - name: Generate Unit Test Coverage Report
+        run: ./gradlew createDebugUnitTestCoverageReport --console=plain
+
+      - name: Test CI Tools
+        run: python3 -m unittest discover -s tools -p 'test_*.py' -v
+
       - name: Assemble Debug APK
         run: ./gradlew assembleDebug --console=plain
 
+      - name: Verify Debug APK Metadata Alignment
+        run: |
+          python3 tools/verify_release_apk.py \
+            --apk app/build/outputs/apk/debug/app-debug.apk \
+            --metadata-json app/build/outputs/apk/debug/output-metadata.json \
+            --expected-package com.drivereply.app
+
       - name: Compile AndroidTest Sources
         run: ./gradlew compileDebugAndroidTestKotlin --console=plain
+
+      - name: Publish CI Test & Coverage Summary
+        if: always()
+        run: |
+          python3 tools/generate_ci_summary.py \
+            --junit-dir app/build/test-results/testDebugUnitTest \
+            --jacoco-xml app/build/reports/coverage/test/debug/report.xml \
+            --append "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v7
@@ -52,4 +73,25 @@ jobs:
           name: app-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload Coverage Report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-report
+          path: app/build/reports/coverage/test/debug/
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload Test and Lint Reports on Failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-and-lint-reports
+          path: |
+            app/build/reports/tests/
+            app/build/test-results/testDebugUnitTest/
+            app/build/reports/lint-results-debug.*
+          if-no-files-found: ignore
           retention-days: 7

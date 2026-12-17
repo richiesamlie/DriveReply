@@ -220,16 +220,22 @@ class AppUpdateController(
                 @Suppress("DEPRECATION")
                 app.packageManager.getPackageInfo(app.packageName, 0)
             }
-            val versionName = (packageInfo.versionName ?: "0.0").removePrefix("v").removePrefix("V")
-            val versionCode = packageInfo.longVersionCode
+            formatInstalledGitHubStyleTag(packageInfo.versionName, packageInfo.longVersionCode)
+        } catch (_: Exception) {
+            "v0.0.0"
+        }
+    }
+
+    companion object {
+        internal fun formatInstalledGitHubStyleTag(rawVersionName: String?, versionCode: Long): String {
+            val versionName = (rawVersionName ?: "0.0").trim().removePrefix("v").removePrefix("V")
+            if (versionName.isBlank()) return "v0.0.$versionCode"
             val segments = versionName.split('.').filter { it.isNotBlank() }
-            if (segments.size >= 3) {
+            return if (segments.size >= 3) {
                 "v$versionName"
             } else {
                 "v$versionName.$versionCode"
             }
-        } catch (_: Exception) {
-            "v0.0.0"
         }
     }
 }

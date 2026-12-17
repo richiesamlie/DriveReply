@@ -48,6 +48,9 @@ jobs:
       - name: Unit Tests
         run: ./gradlew testDebugUnitTest --console=plain
 
+      - name: Test CI Tools
+        run: python3 -m unittest discover -s tools -p 'test_*.py' -v
+
   build-and-release:
     name: Build APK and Create CI Release
     needs: quality-gate
@@ -170,6 +173,56 @@ jobs:
             exit 1
           fi
           "$APKSIGNER" verify --verbose --print-certs build-artifacts/DriveReply-*-release.apk
+
+      - name: Verify Debug APK Version & Tag Alignment
+        env:
+          EXPECTED_VERSION_CODE: ${{ github.run_number }}
+          EXPECTED_VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          EXPECTED_TAG: ${{ steps.meta.outputs.tag_name }}
+        run: |
+          set -euo pipefail
+          python3 tools/verify_release_apk.py \
+            --apk app/build/outputs/apk/debug/app-debug.apk \
+            --metadata-json app/build/outputs/apk/debug/output-metadata.json \
+            --expected-package com.drivereply.app \
+            --expected-version-code "$EXPECTED_VERSION_CODE" \
+            --expected-version-name "$EXPECTED_VERSION_NAME" \
+            --expected-tag "$EXPECTED_TAG"
+
+      - name: Verify Signed Release APK Version, Tag & Checksum Alignment
+        if: steps.prepare.outputs.release_signed == 'true'
+        env:
+          EXPECTED_VERSION_CODE: ${{ github.run_number }}
+          EXPECTED_VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          EXPECTED_TAG: ${{ steps.meta.outputs.tag_name }}
+        run: |
+          set -euo pipefail
+          python3 tools/verify_release_apk.py \
+            --apk "build-artifacts/DriveReply-${EXPECTED_TAG}-release.apk" \
+            --metadata-json app/build/outputs/apk/release/output-metadata.json \
+            --expected-package com.drivereply.app \
+            --expected-version-code "$EXPECTED_VERSION_CODE" \
+            --expected-version-name "$EXPECTED_VERSION_NAME" \
+            --expected-tag "$EXPECTED_TAG" \
+            --checksums build-artifacts/SHA256SUMS.txt \
+            --require-release-asset-name
+          (cd build-artifacts && sha256sum -c SHA256SUMS.txt)
+
+      - name: Verify Unsigned Release APK Version & Tag Alignment
+        if: steps.prepare.outputs.release_signed != 'true'
+        env:
+          EXPECTED_VERSION_CODE: ${{ github.run_number }}
+          EXPECTED_VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          EXPECTED_TAG: ${{ steps.meta.outputs.tag_name }}
+        run: |
+          set -euo pipefail
+          python3 tools/verify_release_apk.py \
+            --apk app/build/outputs/apk/release/app-release-unsigned.apk \
+            --metadata-json app/build/outputs/apk/release/output-metadata.json \
+            --expected-package com.drivereply.app \
+            --expected-version-code "$EXPECTED_VERSION_CODE" \
+            --expected-version-name "$EXPECTED_VERSION_NAME" \
+            --expected-tag "$EXPECTED_TAG"
 
       - name: Create GitHub Release
         if: steps.prepare.outputs.release_signed == 'true'

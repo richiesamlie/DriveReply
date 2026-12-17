@@ -5,6 +5,18 @@ All notable changes to DriveReply will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.54] — 2026-12-17
+
+### Fixed
+- Stripped unread-count suffixes (e.g. `(2 new messages)`) in `WhatsAppNotificationListener.buildDedupeKey` and direct `extractContactName` title fallbacks so multi-message updates without a notification tag keep a stable dedupe key and match contact rules reliably.
+
+### Security & Quality
+- Added a 9-app notification payload matrix in `NotificationPayloadRobolectricTest`, lightweight internal test seams in `WhatsAppNotificationListener`, and end-to-end `WhatsAppNotificationListenerPipelineTest` covering all 9 supported packages, pre-driving baselines, self-message guards, group preferences, persisted DB cooldown, rule priority, send failure rollback, and log retention pruning.
+- Extracted and unit-tested `AppUpdateController.formatInstalledGitHubStyleTag` (`AppUpdateControllerTagTest` and `GitHubReleaseJsonRobolectricTest`) for tag alignment with GitHub releases.
+- Hardened `app/build.gradle.kts` with configuration-cache-safe, fail-fast `RELEASE_VERSION_*` invariant validation (`<major>.<minor>.<versionCode>(-<suffix>)?`) and enabled JaCoCo unit-test coverage reporting (`createDebugUnitTestCoverageReport`), bumping default fallback version to `2.0.54` (`54`).
+- Added `tools/verify_release_apk.py`, `tools/generate_ci_summary.py`, and `tools/test_ci_tools.py`, wiring `aapt2` + `output-metadata.json` + `SHA256SUMS.txt` alignment gates and JUnit/JaCoCo CI summaries into `.github/workflows/ci.yml` and `.github/workflows/release.yml`.
+- Added manual release verification steps in `docs/UPDATE_FLOW_QA_CHECKLIST.md` and updated `docs/PROGRESS.md`.
+
 ## [2.0.53] — 2026-12-17
 
 ### Added
