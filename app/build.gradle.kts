@@ -45,7 +45,7 @@ val releaseVersionCode: Int = if (rawReleaseVersionCode != null) {
     }
     parsed
 } else {
-    54
+    55
 }
 
 // DriveReply 2.0 ships under a new applicationId: `com.drivereply.app`.
@@ -248,4 +248,7 @@ dependencies {
 
   // DataStore Preferences
   implementation(libs.androidx.datastore.preferences)
+
+  // ML Kit GenAI Rewriting (foreground template polishing on AICore devices)
+  implementation(libs.mlkit.genai.rewriting)
 }

@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.drivereply.app.DriveReplyApplication
 import com.drivereply.app.R
 import com.drivereply.app.data.MessageTemplate
+import com.drivereply.app.service.AndroidAutoConnectionMonitor
 import com.drivereply.app.service.DriveReplyService
 import com.drivereply.app.service.ManualDrivingController
 import com.drivereply.app.service.SupportedMessagingPackages
@@ -32,6 +33,7 @@ data class MainUiState(
     val isServiceEnabled: Boolean = false,
     val isDriving: Boolean = false,
     val isManualOverrideActive: Boolean = false,
+    val isAndroidAutoConnected: Boolean = false,
     val activeTemplate: MessageTemplate? = null,
     val templates: List<MessageTemplate> = emptyList(),
     val repliesToday: Int = 0,
@@ -58,6 +60,7 @@ private data class MainCoreState(
     val isServiceEnabled: Boolean,
     val isDriving: Boolean,
     val isManualOverrideActive: Boolean,
+    val isAndroidAutoConnected: Boolean,
     val isNotificationListenerConnected: Boolean,
     val activeTemplate: MessageTemplate?,
     val repliesToday: Int,
@@ -89,8 +92,9 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         preferencesManager.isServiceEnabled,
         combine(
             DriveReplyService.isDriving,
-            DriveReplyService.isManualOverrideActive
-        ) { driving, manualOverride -> driving to manualOverride },
+            DriveReplyService.isManualOverrideActive,
+            DriveReplyService.isAndroidAutoConnected,
+        ) { driving, manualOverride, aaConnected -> Triple(driving, manualOverride, aaConnected) },
         WhatsAppNotificationListener.isListenerConnected,
         messageTemplateDao.getActive(),
         _todayStartMs.flatMapLatest { replyLogDao.countSince(it) }
@@ -99,6 +103,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
             isServiceEnabled = enabled,
             isDriving = drivingState.first,
             isManualOverrideActive = drivingState.second,
+            isAndroidAutoConnected = drivingState.third,
             isNotificationListenerConnected = listenerConnected,
             activeTemplate = activeTemplate,
             repliesToday = todayCount,
@@ -110,6 +115,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
             isServiceEnabled = false,
             isDriving = false,
             isManualOverrideActive = false,
+            isAndroidAutoConnected = false,
             isNotificationListenerConnected = false,
             activeTemplate = null,
             repliesToday = 0
@@ -128,6 +134,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
             isServiceEnabled = core.isServiceEnabled,
             isDriving = core.isDriving,
             isManualOverrideActive = core.isManualOverrideActive,
+            isAndroidAutoConnected = core.isAndroidAutoConnected,
             activeTemplate = core.activeTemplate,
             templates = templates,
             repliesToday = core.repliesToday,
@@ -150,6 +157,11 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         val context = getApplication<Application>()
         viewModelScope.launch {
             val snapshot = withContext(Dispatchers.IO) {
+                if (!DriveReplyService.isServiceRunning.value) {
+                    DriveReplyService.updatePassiveAndroidAutoState(
+                        AndroidAutoConnectionMonitor.queryConnectionState(context)
+                    )
+                }
                 PermissionSnapshot(
                     activityRecognition = PermissionHelper.hasActivityRecognitionPermission(context),
                     notificationListener = PermissionHelper.hasNotificationListenerPermission(context),

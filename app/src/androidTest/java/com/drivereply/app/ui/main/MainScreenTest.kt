@@ -55,6 +55,7 @@ class MainScreenTest {
             )
         }
         composeTestRule.onNodeWithText("Driving Detected").assertExists()
+        composeTestRule.onNodeWithText("Android Auto connected").assertDoesNotExist()
         composeTestRule.onNodeWithText("7").assertExists()
         composeTestRule.onNodeWithText("Quick Template Switch").assertExists()
     }
@@ -96,6 +97,21 @@ class MainScreenTest {
         composeTestRule.onNodeWithText("Manual Driving Mode").assertExists()
         composeTestRule.onNodeWithText("End Manual Mode").performClick()
         assertTrue(endedManualMode)
+    }
+
+    @Test
+    fun androidAutoConnectedBadge_rendersOnlyWhenConnected() {
+        composeTestRule.setContent {
+            MainScreenContent(
+                uiState = MainUiState(
+                    isServiceEnabled = true,
+                    isDriving = true,
+                    isAndroidAutoConnected = true,
+                    isAutoReplyReady = true
+                )
+            )
+        }
+        composeTestRule.onNodeWithText("Android Auto connected").assertExists()
     }
 }
 

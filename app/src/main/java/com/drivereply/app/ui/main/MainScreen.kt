@@ -128,6 +128,7 @@ fun MainScreenContent(
                 isServiceEnabled = uiState.isServiceEnabled,
                 isDriving = uiState.isDriving,
                 isManualOverrideActive = uiState.isManualOverrideActive,
+                isAndroidAutoConnected = uiState.isAndroidAutoConnected,
                 onToggleService = onToggleService,
                 onEndManualOverride = onEndManualOverride,
             )
@@ -300,6 +301,7 @@ fun StatusCard(
     isDriving: Boolean,
     onToggleService: (Boolean) -> Unit,
     isManualOverrideActive: Boolean = false,
+    isAndroidAutoConnected: Boolean = false,
     onEndManualOverride: () -> Unit = {},
 ) {
     // Only pulse the inner status icon while actively driving so interactive card controls stay steady
@@ -411,6 +413,32 @@ fun StatusCard(
                     fontSize = 14.sp,
                     textAlign = TextAlign.Center
                 )
+                if (isAndroidAutoConnected) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = Color.White.copy(alpha = 0.22f),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DirectionsCar,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.main_android_auto_connected_badge),
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
                 Spacer(modifier = Modifier.height(12.dp))
                 Switch(
                     checked = isServiceEnabled,

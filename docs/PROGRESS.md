@@ -1,6 +1,6 @@
 # DriveReply Progress Log
 
-Last updated: December 17, 2026
+Last updated: December 18, 2026
 
 ## Summary
 
@@ -22,6 +22,8 @@ This log tracks delivered work against the roadmap phases in `docs/ROADMAP.md`.
 - Added `MessagingStyle` + `EXTRA_SELF_DISPLAY_NAME` self-message guard, conversation-level dedupe, and cross-session cooldown for replies.
 - Centralized multi-trigger driving state (`ACTIVITY_RECOGNITION`, `BLUETOOTH`, `GPS_SPEED`, `MANUAL_OVERRIDE`, `MANUAL_SIMULATION`) and 2-minute exit debounce in `DriveReplyService`.
 - Added Quick Settings tile (`DriveReplyTileService`) for one-tap manual driving override (auto-start/stop monitoring, pause auto-detected rides, lock-screen toggle support, long-press deep link to `Settings → Automation`, API 33+ tile-pin prompt, process-kill persistence with reboot auto-clear).
+- Added Optional Android Auto Companion Cues (`AndroidAutoConnectionMonitor` via `androidx.car.app.connection` + `UiModeManager` fallback, `DrivingStateSource.ANDROID_AUTO` with 15-second reconnect grace, configurable Chime/Voice audio cues with car-audio ducking & call/Total-Silence-DND/burst guardrails, private count-only end-of-drive summary notification deep-linking to Reply Log, Home AA status badge, unified Settings → Automation controls, and Settings → Debugging AA simulation + diagnostics).
+- Added Context-Aware Reply Personalization (Split Hybrid): deterministic dynamic template variables (`{first_name}`, `{name}`, `{time}`, `{app}`, `{drive_duration}`) with smart phone-number/group fallbacks, opt-in local English/Indonesian intent classification (`URGENT`, `ETA_LOCATION`, `QUESTION`) with customizable contextual notes in Settings → Preferences and duplicate-phrase guard, interactive preview scenarios + placeholder insert chips in `EditTemplateScreen`, and optional foreground Gemini Nano template rewriting via `com.google.mlkit:genai-rewriting` on AICore-capable devices with placeholder shielding.
 - Upgraded Room DB to v5 (`MIGRATION_4_5` `ON DELETE CASCADE`, `exportSchema = true`) with synchronous default template prepopulation, indexed queries, case-insensitive contact rule matching, and automatic log retention pruning.
 
 ### Hardening, Refactoring & Test Expansion

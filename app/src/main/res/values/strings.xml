@@ -39,6 +39,7 @@
     <string name="main_action_rebind_listener">Rebind Listener</string>
     <string name="main_action_open_templates">Open Templates</string>
     <string name="main_action_end_manual_mode">End Manual Mode</string>
+    <string name="main_android_auto_connected_badge">Android Auto connected</string>
 
     <!-- Readiness Blockers -->
     <string name="blocker_enable_service">Enable monitoring service</string>
@@ -108,6 +109,33 @@
     <string name="template_preview_empty">[Auto-reply message preview]</string>
     <string name="template_preview_incoming">Are you on your way?</string>
     <string name="template_preview_time">10:30 AM</string>
+    <string name="edit_template_variables_title">Insert Dynamic Variables</string>
+    <string name="edit_template_variables_hint">Tap to insert. Phone numbers and group chats fall back cleanly.</string>
+    <string name="edit_template_ai_title">Polish with On-Device AI</string>
+    <string name="edit_template_ai_subtitle">Uses Gemini Nano locally via Android AICore. Nothing leaves your device.</string>
+    <string name="edit_template_ai_tone_friendly">Friendly</string>
+    <string name="edit_template_ai_tone_professional">Professional</string>
+    <string name="edit_template_ai_tone_shorten">Shorter</string>
+    <string name="edit_template_ai_tone_rephrase">Rephrase</string>
+    <string name="edit_template_ai_download_button">Download Model</string>
+    <string name="edit_template_ai_downloading">Downloading on-device model…</string>
+    <string name="edit_template_ai_downloading_pct">Downloading on-device model (%1$d%%)…</string>
+    <string name="edit_template_ai_loading">Rewriting…</string>
+    <string name="edit_template_ai_suggestions_title">Suggestions</string>
+    <string name="edit_template_ai_apply">Apply</string>
+    <string name="edit_template_ai_dismiss">Dismiss</string>
+    <string name="edit_template_ai_missing_vars">Check variables: %1$s was removed by the rewrite.</string>
+    <string name="edit_template_ai_error">Could not rewrite right now. Try again in a moment.</string>
+    <string name="template_preview_scenario_general">General</string>
+    <string name="template_preview_scenario_eta">ETA</string>
+    <string name="template_preview_scenario_urgent">Urgent</string>
+    <string name="template_preview_scenario_question">Question</string>
+    <string name="template_preview_sample_contact">Alex Smith</string>
+    <string name="template_preview_incoming_general">Hey, free to talk?</string>
+    <string name="template_preview_incoming_eta">Are you on your way? What\'s your ETA?</string>
+    <string name="template_preview_incoming_urgent">Urgent, please call me asap!</string>
+    <string name="template_preview_incoming_question">Can you send me the notes?</string>
+    <string name="template_preview_intent_disabled_note">Previewing variables only. Enable Smart Contextual Notes in Settings → Preferences to append intent notes.</string>
     <string name="edit_template_save_button">Save Template</string>
     <string name="edit_template_discard_title">Discard changes?</string>
     <string name="edit_template_discard_message">You have unsaved edits. Leave without saving?</string>
@@ -168,8 +196,8 @@
     <string name="settings_pane_updates_title">Updates &amp; About</string>
     <string name="settings_home_hint">Choose a category to configure DriveReply.</string>
     <string name="settings_home_setup_summary">%1$d/%2$d required checks completed</string>
-    <string name="settings_home_preferences_desc">Reply behavior and retention</string>
-    <string name="settings_home_automation_desc">Activity, speed, and Bluetooth triggers</string>
+    <string name="settings_home_preferences_desc">Reply behavior, context notes, and retention</string>
+    <string name="settings_home_automation_desc">Activity, speed, Bluetooth, and Android Auto</string>
     <string name="settings_home_reliability_desc">Battery and OEM restrictions</string>
     <string name="settings_home_debugging_desc">Diagnostics snapshot and logs</string>
     <string name="settings_home_updates_desc">Version and update checks</string>
@@ -228,6 +256,17 @@
     <string name="settings_prefs_retention_7d">7 Days</string>
     <string name="settings_prefs_retention_30d">30 Days</string>
     <string name="settings_prefs_retention_never">Never</string>
+    <string name="settings_prefs_context_title">Context-Aware Replies</string>
+    <string name="settings_prefs_context_toggle_title">Smart Contextual Notes</string>
+    <string name="settings_prefs_context_toggle_desc">Detect urgent, ETA/location, or question messages locally in direct chats and append a short note to your reply. Incoming text never leaves your device.</string>
+    <string name="settings_prefs_context_urgent_label">Urgent / Emergency note</string>
+    <string name="settings_prefs_context_eta_label">ETA / Location note</string>
+    <string name="settings_prefs_context_question_label">Question note</string>
+    <string name="settings_prefs_context_hint">Leave a field blank to disable that intent.</string>
+    <string name="settings_prefs_context_save">Save Notes</string>
+    <string name="settings_prefs_context_reset">Reset Defaults</string>
+    <string name="settings_prefs_context_saved">Context notes saved.</string>
+    <string name="settings_prefs_context_reset_notice">Default context notes restored.</string>
 
     <!-- Settings: Automation -->
     <string name="settings_auto_hint">Configure automatic driving-mode triggers.</string>
@@ -256,6 +295,25 @@
     <string name="settings_auto_qs_tile_already_added">Quick Settings tile is already in your Quick Settings panel.</string>
     <string name="settings_auto_qs_tile_not_added">Quick Settings tile was not added.</string>
     <string name="settings_auto_qs_tile_error">Could not request Quick Settings tile on this device.</string>
+    <string name="settings_auto_aa_title">Android Auto Companion</string>
+    <string name="settings_auto_aa_status_connected">Connected</string>
+    <string name="settings_auto_aa_status_disconnected">Not connected</string>
+    <string name="settings_auto_aa_trigger_title">Auto-Start on Android Auto</string>
+    <string name="settings_auto_aa_trigger_desc">Activate driving protection when Android Auto connects (15s disconnect grace).</string>
+    <string name="settings_auto_aa_cue_title">Companion Audio Cues</string>
+    <string name="settings_auto_aa_cue_desc">Play a chime or voice cue over car audio on Android Auto drive start and auto-replies. Suppressed during calls and Total Silence DND.</string>
+    <string name="settings_auto_aa_cue_off">Off</string>
+    <string name="settings_auto_aa_cue_chime">Chime</string>
+    <string name="settings_auto_aa_cue_voice">Voice</string>
+    <string name="settings_auto_aa_sender_title">Announce Sender Name</string>
+    <string name="settings_auto_aa_sender_desc">Speak who received the auto-reply. Off by default for passenger privacy.</string>
+    <string name="settings_auto_aa_test_cue_button">Test Cue</string>
+    <string name="settings_auto_aa_test_cue_played">Played preview cue.</string>
+    <string name="settings_auto_aa_test_cue_suppressed_call">Preview skipped while on a call.</string>
+    <string name="settings_auto_aa_summary_title">End-of-Drive Summary</string>
+    <string name="settings_auto_aa_summary_desc">Show a private reply count notification when an Android Auto drive ends.</string>
+    <string name="settings_auto_aa_summary_perm_warning">Notification permission is needed to show end-of-drive summaries.</string>
+    <string name="settings_auto_aa_summary_grant_perm">Grant Notification Permission</string>
 
     <!-- Quick Settings Tile -->
     <string name="qs_tile_label">DriveReply</string>
@@ -283,6 +341,9 @@
     <string name="settings_debug_sim_title">Simulate Driving</string>
     <string name="settings_debug_sim_desc_enabled">Use manual simulation for testing without moving.</string>
     <string name="settings_debug_sim_desc_disabled">Enable the monitoring service first to simulate driving.</string>
+    <string name="settings_debug_aa_sim_title">Simulate Android Auto</string>
+    <string name="settings_debug_aa_sim_desc_enabled">Simulate an Android Auto connection to test triggers, cues, and trip summaries.</string>
+    <string name="settings_debug_aa_sim_desc_disabled">Enable the monitoring service first to simulate Android Auto.</string>
     <string name="settings_debug_snapshot_title">Quick Diagnostics Snapshot</string>
     <string name="settings_debug_snapshot_desc">Copy compact status for support</string>
     <string name="settings_debug_snapshot_placeholder">Tap Copy Snapshot to generate a compact status report for support.</string>
@@ -323,4 +384,17 @@
     <string name="updates_notification_title">Downloading DriveReply %1$s</string>
     <string name="updates_notification_ready_title">DriveReply %1$s ready to install</string>
     <string name="updates_notification_ready_text">Tap to open Updates and install.</string>
+
+    <!-- Android Auto Companion Cues & Trip Summary -->
+    <string name="aa_cue_voice_session_started">DriveReply active</string>
+    <string name="aa_cue_voice_reply_generic">Auto-reply sent</string>
+    <string name="aa_cue_voice_reply_named">Auto-replied to %1$s</string>
+    <string name="aa_cue_preview_sample_contact">Alex</string>
+    <string name="aa_summary_channel_name">Android Auto trip summaries</string>
+    <string name="aa_summary_channel_desc">Shows a silent summary of auto-replies sent after an Android Auto drive ends.</string>
+    <string name="aa_summary_notification_title">Drive ended</string>
+    <plurals name="aa_summary_notification_text">
+        <item quantity="one">1 auto-reply sent while on Android Auto</item>
+        <item quantity="other">%1$d auto-replies sent while on Android Auto</item>
+    </plurals>
 </resources>

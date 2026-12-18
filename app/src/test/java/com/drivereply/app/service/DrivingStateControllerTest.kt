@@ -195,4 +195,35 @@ class DrivingStateControllerTest {
         DriveReplyService.setDrivingState(true, DrivingStateSource.MANUAL_SIMULATION, nowMs = t0 + 61_000L)
         assertFalse(DriveReplyService.hasRepliedToConversation(key, t0 + 61_000L))
     }
+
+    @Test
+    fun androidAutoSource_integratesWithConcurrentAutoAndManualOverrides() {
+        DriveReplyService.setDrivingState(true, DrivingStateSource.ANDROID_AUTO, nowMs = 10_000L)
+        DriveReplyService.setDrivingState(true, DrivingStateSource.BLUETOOTH, nowMs = 11_000L)
+        assertTrue(DriveReplyService.isDriving.value)
+
+        // Exiting Android Auto keeps Bluetooth driving active
+        DriveReplyService.setDrivingState(false, DrivingStateSource.ANDROID_AUTO, nowMs = 12_000L)
+        assertTrue(DriveReplyService.isDriving.value)
+
+        // Re-entering Android Auto while Bluetooth disconnects stays driving until Android Auto exits
+        DriveReplyService.setDrivingState(true, DrivingStateSource.ANDROID_AUTO, nowMs = 13_000L)
+        DriveReplyService.setDrivingState(false, DrivingStateSource.BLUETOOTH, nowMs = 14_000L)
+        assertTrue(DriveReplyService.isDriving.value)
+
+        // Manual override keeps driving active when ANDROID_AUTO exits, and clears cleanly once released
+        DriveReplyService.setDrivingState(true, DrivingStateSource.MANUAL_OVERRIDE, nowMs = 15_000L)
+        DriveReplyService.setDrivingState(false, DrivingStateSource.ANDROID_AUTO, nowMs = 16_000L)
+        assertTrue(DriveReplyService.isDriving.value)
+        DriveReplyService.setDrivingState(false, DrivingStateSource.MANUAL_OVERRIDE, nowMs = 17_000L)
+        assertFalse(DriveReplyService.isDriving.value)
+
+        // AUTOMATIC stop also clears ANDROID_AUTO under manual override without stopping manual mode
+        DriveReplyService.setDrivingState(true, DrivingStateSource.ANDROID_AUTO, nowMs = 18_000L)
+        DriveReplyService.setDrivingState(true, DrivingStateSource.MANUAL_OVERRIDE, nowMs = 19_000L)
+        DriveReplyService.setDrivingState(false, DrivingStateSource.AUTOMATIC, nowMs = 20_000L)
+        assertTrue(DriveReplyService.isDriving.value)
+        DriveReplyService.setDrivingState(false, DrivingStateSource.MANUAL_OVERRIDE, nowMs = 21_000L)
+        assertFalse(DriveReplyService.isDriving.value)
+    }
 }

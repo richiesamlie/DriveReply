@@ -5,6 +5,15 @@ All notable changes to DriveReply will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.55] — 2026-12-18
+
+### Added
+- **Optional Android Auto Companion Cues**: Zero-dependency `AndroidAutoConnectionMonitor` (`content://androidx.car.app.connection` + `UiModeManager` fallback), `DrivingStateSource.ANDROID_AUTO` with a 15-second reconnect grace window, `AndroidAutoAudioCuePlayer` / `AndroidAutoCompanionCoordinator` (Chime & Voice TTS cues with `USAGE_ASSISTANCE_NAVIGATION_GUIDANCE` ducking, call/Total-Silence-DND suppression, 6-second burst throttling, and opt-in sender-name privacy), silent `VISIBILITY_PRIVATE` count-only end-of-drive summary notifications deep-linking to **Activity → Log** (`AndroidAutoSummaryNotifier`), live Home AA badge, unified **Settings → Automation** AA card, and **Settings → Debugging** AA simulation + diagnostics.
+- **Context-Aware Reply Personalization (Split Hybrid)**: Deterministic local `ReplyContextPersonalizer` supporting `{first_name}`, `{name}`, `{time}`, `{app}`, and `{drive_duration}` with smart phone-number/group fallbacks, opt-in English/Indonesian intent classification (`URGENT`, `ETA_LOCATION`, `QUESTION`) with customizable per-intent notes and duplicate-phrase guard in **Settings → Preferences** (direct chats only; incoming text never persisted or logged), dynamic variable chips and interactive `General`/`ETA`/`Urgent`/`Question` preview in `EditTemplateScreen`, plus optional foreground Gemini Nano rewriting (`com.google.mlkit:genai-rewriting:1.0.0-beta1` + `TemplatePlaceholderShield`) on AICore-capable devices.
+
+### Quality & Testing
+- Added `AndroidAutoCompanionCoordinatorTest`, `AndroidAutoConnectionMonitorTest`, `ReplyContextPersonalizerTest`, and `TemplatePlaceholderShieldTest`, expanded `DrivingStateControllerTest`, `WhatsAppNotificationListenerPipelineTest`, and `MainScreenTest`, bumped default fallback version to `2.0.55` (`55`), and synced `README.md`, `docs/ROADMAP.md`, `docs/PROGRESS.md`, and `docs/ARCHITECTURE.md`.
+
 ## [2.0.54] — 2026-12-17
 
 ### Fixed

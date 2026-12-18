@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -53,6 +54,7 @@ class DriveReplyService : Service() {
         ACTIVITY_RECOGNITION,
         BLUETOOTH,
         GPS_SPEED,
+        ANDROID_AUTO,
         MANUAL_OVERRIDE,
         MANUAL_SIMULATION
     }
@@ -65,9 +67,11 @@ class DriveReplyService : Service() {
         private const val LISTENER_HEALTH_CHECK_INTERVAL_MS = 15_000L
         private const val LISTENER_REBIND_COOLDOWN_MS = 30_000L
         internal const val EXIT_DEBOUNCE_MS = 2 * 60 * 1000L // 2 minutes
+        internal const val ANDROID_AUTO_EXIT_GRACE_MS = 15 * 1000L // 15 seconds
         internal const val CONVERSATION_COOLDOWN_MS = 15 * 60 * 1000L // 15 minutes
         private const val DEFAULT_NOTIFICATION_TEXT = "Service active — waiting for driving detection"
         private const val MANUAL_OVERRIDE_NOTIFICATION_TEXT = "Manual driving mode active — auto-reply enabled"
+        private const val ANDROID_AUTO_NOTIFICATION_TEXT = "Driving detected via Android Auto — auto-reply active 🚗"
 
         private val _isDriving = MutableStateFlow(false)
         val isDriving: StateFlow<Boolean> = _isDriving.asStateFlow()
@@ -77,13 +81,31 @@ class DriveReplyService : Service() {
         val isManualOverrideActive: StateFlow<Boolean> = _manualOverride.asStateFlow()
         private val _isServiceRunning = MutableStateFlow(false)
         val isServiceRunning: StateFlow<Boolean> = _isServiceRunning.asStateFlow()
+        private val _isAndroidAutoConnected = MutableStateFlow(false)
+        val isAndroidAutoConnected: StateFlow<Boolean> = _isAndroidAutoConnected.asStateFlow()
+        private val _isAndroidAutoSimulated = MutableStateFlow(false)
+        val isAndroidAutoSimulated: StateFlow<Boolean> = _isAndroidAutoSimulated.asStateFlow()
+        private val _androidAutoConnectionSource = MutableStateFlow(AndroidAutoConnectionSource.NONE)
+        val androidAutoConnectionSource: StateFlow<AndroidAutoConnectionSource> =
+            _androidAutoConnectionSource.asStateFlow()
         private val _activeSources: MutableSet<DrivingStateSource> = ConcurrentHashMap.newKeySet()
         private val _connectedBluetoothDevices: MutableSet<String> = ConcurrentHashMap.newKeySet()
         private val activityExitHandler = Handler(Looper.getMainLooper())
         private var activityExitRunnable: Runnable? = null
+        private val androidAutoExitHandler = Handler(Looper.getMainLooper())
+        private var androidAutoExitRunnable: Runnable? = null
 
         @Volatile
         var isActivityRecognitionEnabled: Boolean = true
+
+        @Volatile
+        private var isAndroidAutoTriggerEnabled: Boolean = false
+
+        @Volatile
+        private var realAndroidAutoConnected: Boolean = false
+
+        @Volatile
+        private var realAndroidAutoSource: AndroidAutoConnectionSource = AndroidAutoConnectionSource.NONE
 
         @Volatile
         private var _lastStartRequestedAtMs: Long = 0L
@@ -177,6 +199,7 @@ class DriveReplyService : Service() {
                     _activeSources.remove(DrivingStateSource.ACTIVITY_RECOGNITION)
                     _activeSources.remove(DrivingStateSource.BLUETOOTH)
                     _activeSources.remove(DrivingStateSource.GPS_SPEED)
+                    _activeSources.remove(DrivingStateSource.ANDROID_AUTO)
                 }
                 DebugEventLogger.log(
                     TAG,
@@ -210,6 +233,7 @@ class DriveReplyService : Service() {
                     _activeSources.remove(DrivingStateSource.ACTIVITY_RECOGNITION)
                     _activeSources.remove(DrivingStateSource.BLUETOOTH)
                     _activeSources.remove(DrivingStateSource.GPS_SPEED)
+                    _activeSources.remove(DrivingStateSource.ANDROID_AUTO)
                 }
             } else {
                 if (driving) {
@@ -295,6 +319,105 @@ class DriveReplyService : Service() {
         }
 
         @Synchronized
+        fun onAndroidAutoConnectionChanged(snapshot: AndroidAutoConnectionSnapshot) {
+            if (snapshot.isConnected) {
+                cancelAndroidAutoExitGrace()
+                realAndroidAutoConnected = true
+                realAndroidAutoSource = snapshot.source
+                _isAndroidAutoConnected.value = true
+                if (!_isAndroidAutoSimulated.value) {
+                    _androidAutoConnectionSource.value = snapshot.source
+                }
+                if (isAndroidAutoTriggerEnabled) {
+                    setDrivingState(true, DrivingStateSource.ANDROID_AUTO)
+                    if (!_manualSimulationOverride.value && !_manualOverride.value) {
+                        setNotificationText(ANDROID_AUTO_NOTIFICATION_TEXT)
+                    }
+                }
+                DebugEventLogger.log(
+                    TAG,
+                    "Android Auto connected (source=${snapshot.source}, triggerEnabled=$isAndroidAutoTriggerEnabled)",
+                )
+            } else {
+                realAndroidAutoConnected = false
+                realAndroidAutoSource = AndroidAutoConnectionSource.NONE
+                if (_isAndroidAutoSimulated.value) {
+                    _isAndroidAutoConnected.value = true
+                    _androidAutoConnectionSource.value = AndroidAutoConnectionSource.SIMULATED
+                    return
+                }
+                if (_isAndroidAutoConnected.value || DrivingStateSource.ANDROID_AUTO in _activeSources) {
+                    cancelAndroidAutoExitGrace()
+                    val runnable = Runnable {
+                        completeAndroidAutoDisconnect()
+                    }
+                    androidAutoExitRunnable = runnable
+                    androidAutoExitHandler.postDelayed(runnable, ANDROID_AUTO_EXIT_GRACE_MS)
+                    DebugEventLogger.log(
+                        TAG,
+                        "Android Auto disconnected; starting ${ANDROID_AUTO_EXIT_GRACE_MS}ms reconnect grace",
+                    )
+                }
+            }
+        }
+
+        @Synchronized
+        private fun completeAndroidAutoDisconnect() {
+            if (realAndroidAutoConnected || _isAndroidAutoSimulated.value) return
+            androidAutoExitRunnable = null
+            _isAndroidAutoConnected.value = false
+            _androidAutoConnectionSource.value = AndroidAutoConnectionSource.NONE
+            setDrivingState(false, DrivingStateSource.ANDROID_AUTO)
+            if (!_isDriving.value) {
+                setNotificationText(DEFAULT_NOTIFICATION_TEXT)
+            }
+            DebugEventLogger.log(TAG, "Android Auto disconnect grace elapsed; cleared AA state")
+        }
+
+        @Synchronized
+        fun setAndroidAutoSimulation(enabled: Boolean) {
+            cancelAndroidAutoExitGrace()
+            _isAndroidAutoSimulated.value = enabled
+            if (enabled) {
+                _isAndroidAutoConnected.value = true
+                _androidAutoConnectionSource.value = AndroidAutoConnectionSource.SIMULATED
+                if (isAndroidAutoTriggerEnabled) {
+                    setDrivingState(true, DrivingStateSource.ANDROID_AUTO)
+                    if (!_manualSimulationOverride.value && !_manualOverride.value) {
+                        setNotificationText(ANDROID_AUTO_NOTIFICATION_TEXT)
+                    }
+                }
+                DebugEventLogger.log(TAG, "Android Auto simulation enabled")
+            } else if (realAndroidAutoConnected) {
+                _isAndroidAutoConnected.value = true
+                _androidAutoConnectionSource.value = realAndroidAutoSource
+                DebugEventLogger.log(TAG, "Android Auto simulation disabled; real AA connection remains active")
+            } else {
+                completeAndroidAutoDisconnect()
+                DebugEventLogger.log(TAG, "Android Auto simulation disabled")
+            }
+        }
+
+        @Synchronized
+        fun updatePassiveAndroidAutoState(snapshot: AndroidAutoConnectionSnapshot) {
+            if (_isServiceRunning.value || _isAndroidAutoSimulated.value) return
+            realAndroidAutoConnected = snapshot.isConnected
+            realAndroidAutoSource = snapshot.source
+            _isAndroidAutoConnected.value = snapshot.isConnected
+            _androidAutoConnectionSource.value = snapshot.source
+        }
+
+        internal fun cancelAndroidAutoExitGrace() {
+            androidAutoExitRunnable?.let { androidAutoExitHandler.removeCallbacks(it) }
+            androidAutoExitRunnable = null
+        }
+
+        @Synchronized
+        internal fun setAndroidAutoTriggerEnabledForTest(enabled: Boolean) {
+            isAndroidAutoTriggerEnabled = enabled
+        }
+
+        @Synchronized
         private fun clearAllDrivingState() {
             _activeSources.clear()
             _connectedBluetoothDevices.clear()
@@ -302,6 +425,11 @@ class DriveReplyService : Service() {
             _manualOverride.value = false
             _isDriving.value = false
             _drivingStartedAtMs = 0L
+            _isAndroidAutoSimulated.value = false
+            realAndroidAutoConnected = false
+            realAndroidAutoSource = AndroidAutoConnectionSource.NONE
+            _isAndroidAutoConnected.value = false
+            _androidAutoConnectionSource.value = AndroidAutoConnectionSource.NONE
         }
 
         fun onActivityTransitionEnter() {
@@ -334,6 +462,8 @@ class DriveReplyService : Service() {
 
         internal fun resetStateForTest() {
             cancelActivityExitDebounce()
+            cancelAndroidAutoExitGrace()
+            isAndroidAutoTriggerEnabled = false
             clearAllDrivingState()
             _isServiceRunning.value = false
             _notificationText.value = DEFAULT_NOTIFICATION_TEXT
@@ -382,6 +512,7 @@ class DriveReplyService : Service() {
     private var latestActivityEnabled = true
     private var latestSelectedBluetoothDevices: Set<String> = emptySet()
     private var initialBluetoothProbeDone = false
+    private var androidAutoMonitor: AndroidAutoConnectionMonitor? = null
     private val listenerHealthHandler = Handler(Looper.getMainLooper())
     private var listenerHealthRunnable: Runnable? = null
     private var lastListenerRebindAttemptMs: Long = 0L
@@ -404,9 +535,9 @@ class DriveReplyService : Service() {
         }
 
         // Listen to activity recognition, speed activation threshold, and Bluetooth devices from DataStore
-        val app = application as DriveReplyApplication
-        app.preferencesManager.activityRecognitionEnabled
-            .onEach { enabled ->
+        val app = application as? DriveReplyApplication
+        app?.preferencesManager?.activityRecognitionEnabled
+            ?.onEach { enabled ->
                 latestActivityEnabled = enabled
                 isActivityRecognitionEnabled = enabled
                 DebugEventLogger.log(TAG, "Activity recognition trigger enabled=$enabled")
@@ -418,10 +549,10 @@ class DriveReplyService : Service() {
                     setDrivingState(false, DrivingStateSource.ACTIVITY_RECOGNITION)
                 }
             }
-            .launchIn(serviceScope)
+            ?.launchIn(serviceScope)
 
-        app.preferencesManager.speedActivationThreshold
-            .onEach { threshold ->
+        app?.preferencesManager?.speedActivationThreshold
+            ?.onEach { threshold ->
                 currentThreshold = threshold
                 DebugEventLogger.log(TAG, "Speed activation threshold updated to $threshold km/h")
                 if (threshold > 0) {
@@ -430,10 +561,10 @@ class DriveReplyService : Service() {
                     stopLocationSpeedTracking()
                 }
             }
-            .launchIn(serviceScope)
+            ?.launchIn(serviceScope)
 
-        app.preferencesManager.bluetoothDevices
-            .onEach { selectedDevices ->
+        app?.preferencesManager?.bluetoothDevices
+            ?.onEach { selectedDevices ->
                 latestSelectedBluetoothDevices = selectedDevices
                 syncSelectedBluetoothDevices(selectedDevices)
                 if (!initialBluetoothProbeDone && selectedDevices.isNotEmpty()) {
@@ -441,10 +572,10 @@ class DriveReplyService : Service() {
                     probeConnectedBluetoothDevices(selectedDevices)
                 }
             }
-            .launchIn(serviceScope)
+            ?.launchIn(serviceScope)
 
-        app.preferencesManager.manualOverrideActive
-            .onEach { overrideActive ->
+        app?.preferencesManager?.manualOverrideActive
+            ?.onEach { overrideActive ->
                 if (overrideActive) {
                     if (!_manualOverride.value) {
                         setDrivingState(true, DrivingStateSource.MANUAL_OVERRIDE)
@@ -453,7 +584,41 @@ class DriveReplyService : Service() {
                     setDrivingState(false, DrivingStateSource.MANUAL_OVERRIDE)
                 }
             }
-            .launchIn(serviceScope)
+            ?.launchIn(serviceScope)
+
+        app?.preferencesManager?.androidAutoTriggerEnabled
+            ?.onEach { enabled ->
+                isAndroidAutoTriggerEnabled = enabled
+                DebugEventLogger.log(TAG, "Android Auto trigger enabled=$enabled")
+                if (enabled && _isAndroidAutoConnected.value) {
+                    setDrivingState(true, DrivingStateSource.ANDROID_AUTO)
+                    if (!_manualSimulationOverride.value && !_manualOverride.value) {
+                        setNotificationText(ANDROID_AUTO_NOTIFICATION_TEXT)
+                    }
+                } else if (!enabled) {
+                    setDrivingState(false, DrivingStateSource.ANDROID_AUTO)
+                    if (!_isDriving.value) {
+                        setNotificationText(DEFAULT_NOTIFICATION_TEXT)
+                    }
+                }
+            }
+            ?.launchIn(serviceScope)
+
+        if (app != null) {
+            combine(isAndroidAutoConnected, isDriving) { aaConnected, driving ->
+                aaConnected to driving
+            }
+                .onEach { (aaConnected, driving) ->
+                    app.androidAutoCompanion.onRuntimeStateChanged(aaConnected, driving)
+                }
+                .launchIn(serviceScope)
+        }
+
+        androidAutoMonitor = AndroidAutoConnectionMonitor(
+            context = this,
+            scope = serviceScope,
+            onStateChanged = ::onAndroidAutoConnectionChanged,
+        ).also { it.start() }
 
         _triggerSyncRequests
             .onEach {
@@ -472,10 +637,14 @@ class DriveReplyService : Service() {
     override fun onDestroy() {
         _isServiceRunning.value = false
         cancelActivityExitDebounce()
+        cancelAndroidAutoExitGrace()
+        androidAutoMonitor?.stop()
+        androidAutoMonitor = null
         stopListenerHealthWatchdog()
         unregisterActivityTransitions()
         stopLocationSpeedTracking(demoteForeground = false)
         serviceScope.cancel()
+        (application as? DriveReplyApplication)?.androidAutoCompanion?.onServiceStopped()
         clearAllDrivingState()
         DebugEventLogger.log(TAG, "Service destroyed")
         super.onDestroy()
@@ -593,6 +762,7 @@ class DriveReplyService : Service() {
             initialBluetoothProbeDone = true
             probeConnectedBluetoothDevices(latestSelectedBluetoothDevices)
         }
+        androidAutoMonitor?.refresh()
     }
 
     private fun probeConnectedBluetoothDevices(selectedDevices: Set<String>) {

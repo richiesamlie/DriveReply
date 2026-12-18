@@ -18,6 +18,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -41,11 +42,20 @@ private enum class ActivityTab(val labelRes: Int) {
 fun ActivityScreen(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    selectLogToken: Int = 0,
+    onSelectLogConsumed: () -> Unit = {},
     replyLogViewModel: ReplyLogViewModel = viewModel()
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(ActivityTab.Log) }
     var showClearDialog by rememberSaveable { mutableStateOf(false) }
     val logs by replyLogViewModel.logs.collectAsStateWithLifecycle()
+
+    LaunchedEffect(selectLogToken) {
+        if (selectLogToken > 0) {
+            selectedTab = ActivityTab.Log
+            onSelectLogConsumed()
+        }
+    }
 
     Scaffold(
         topBar = {

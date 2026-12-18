@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.drivereply.app.service.AndroidAutoSummaryNotifier
 import com.drivereply.app.theme.DriveReplyTheme
 import com.drivereply.app.ui.settings.SettingsPane
 import com.drivereply.app.util.ApkUpdateInstaller
@@ -22,10 +23,12 @@ class MainActivity : ComponentActivity() {
   companion object {
     private const val STATE_OPEN_SETTINGS_TOKEN = "state_open_settings_token"
     private const val STATE_TARGET_SETTINGS_PANE = "state_target_settings_pane"
+    private const val STATE_OPEN_ACTIVITY_TOKEN = "state_open_activity_token"
   }
 
   private var openSettingsToken by mutableIntStateOf(0)
   private var targetSettingsPane by mutableStateOf<SettingsPane?>(null)
+  private var openActivityToken by mutableIntStateOf(0)
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -33,9 +36,13 @@ class MainActivity : ComponentActivity() {
     targetSettingsPane = savedInstanceState
       ?.getString(STATE_TARGET_SETTINGS_PANE)
       ?.let { savedName -> SettingsPane.entries.firstOrNull { it.name == savedName } }
+    openActivityToken = savedInstanceState?.getInt(STATE_OPEN_ACTIVITY_TOKEN, 0) ?: 0
     consumeTargetSettingsPane(intent)?.let { pane ->
       targetSettingsPane = pane
       openSettingsToken += 1
+    }
+    if (consumeOpenActivityLog(intent)) {
+      openActivityToken += 1
     }
 
     enableEdgeToEdge()
@@ -48,7 +55,11 @@ class MainActivity : ComponentActivity() {
               onOpenSettingsConsumed = {
                 openSettingsToken = 0
                 targetSettingsPane = null
-              }
+              },
+              openActivityToken = openActivityToken,
+              onOpenActivityConsumed = {
+                openActivityToken = 0
+              },
           )
         }
       }
@@ -59,6 +70,7 @@ class MainActivity : ComponentActivity() {
     super.onSaveInstanceState(outState)
     outState.putInt(STATE_OPEN_SETTINGS_TOKEN, openSettingsToken)
     targetSettingsPane?.let { outState.putString(STATE_TARGET_SETTINGS_PANE, it.name) }
+    outState.putInt(STATE_OPEN_ACTIVITY_TOKEN, openActivityToken)
   }
 
   override fun onNewIntent(intent: Intent) {
@@ -68,6 +80,17 @@ class MainActivity : ComponentActivity() {
       targetSettingsPane = pane
       openSettingsToken += 1
     }
+    if (consumeOpenActivityLog(intent)) {
+      openActivityToken += 1
+    }
+  }
+
+  private fun consumeOpenActivityLog(intent: Intent?): Boolean {
+    if (intent?.getBooleanExtra(AndroidAutoSummaryNotifier.EXTRA_OPEN_ACTIVITY_LOG, false) == true) {
+      intent.removeExtra(AndroidAutoSummaryNotifier.EXTRA_OPEN_ACTIVITY_LOG)
+      return true
+    }
+    return false
   }
 
   private fun consumeTargetSettingsPane(intent: Intent?): SettingsPane? {

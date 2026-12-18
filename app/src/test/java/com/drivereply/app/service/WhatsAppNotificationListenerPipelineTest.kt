@@ -620,6 +620,106 @@ class WhatsAppNotificationListenerPipelineTest {
         assertEquals(setOf("Recent Contact", "Fresh Contact"), remainingIds)
     }
 
+    @Test
+    fun onReplySentHook_isInvokedOnlyWhenRemoteInputSendSucceeds() = runTest {
+        preferencesManager.setServiceEnabled(true)
+        database.messageTemplateDao().insert(
+            MessageTemplate(id = "tpl-default", name = "Driving", body = "Driving right now", isActive = true)
+        )
+        DriveReplyService.setDrivingState(true, DrivingStateSource.ANDROID_AUTO, nowMs = currentNowMs - 1_000L)
+
+        val hookEvents = mutableListOf<Pair<String, String>>()
+        listener.onReplySentHook = { contact, pkg ->
+            hookEvents.add(contact to pkg)
+        }
+
+        val okSbn = buildMessagingSbn(
+            packageName = "com.whatsapp",
+            tag = "hook-ok",
+            id = 501,
+            senderName = "Alice",
+            text = "On my way",
+            messageTimestampMs = currentNowMs
+        )
+        listener.handleNotificationPosted(okSbn)?.join()
+        assertEquals(listOf("Alice" to "com.whatsapp"), hookEvents)
+
+        // Failing send must not trigger companion reply cue hook
+        listener.replySender = { _, _ -> throw RuntimeException("Simulated send failure") }
+        val failSbn = buildMessagingSbn(
+            packageName = "com.whatsapp",
+            tag = "hook-fail",
+            id = 502,
+            senderName = "Bob",
+            text = "Hello?",
+            messageTimestampMs = currentNowMs + 1_000L
+        )
+        listener.handleNotificationPosted(failSbn)?.join()
+        assertEquals(1, hookEvents.size)
+    }
+
+    @Test
+    fun contextPersonalization_resolvesVariablesAndAppendsIntentOnlyForDirectChats() = runTest {
+        preferencesManager.setServiceEnabled(true)
+        preferencesManager.setReplyInGroupChats(true)
+        preferencesManager.setContextPersonalizationEnabled(true)
+        database.messageTemplateDao().insert(
+            MessageTemplate(
+                id = "tpl-vars",
+                name = "Smart",
+                body = "Hi {first_name}, driving right now (via {app}).",
+                isActive = true,
+            )
+        )
+        DriveReplyService.setDrivingState(true, DrivingStateSource.BLUETOOTH, nowMs = currentNowMs - 10 * 60_000L)
+
+        com.drivereply.app.util.DebugEventLogger.setEnabled(true)
+        try {
+            val directUrgent = buildMessagingSbn(
+                packageName = "com.whatsapp",
+                tag = "ctx-direct",
+                id = 601,
+                senderName = "Alice Johnson",
+                text = "SECRET_INCOMING_BODY Urgent please call me asap!",
+                messageTimestampMs = currentNowMs,
+            )
+            listener.handleNotificationPosted(directUrgent)?.join()
+
+            val groupUrgent = buildMessagingSbn(
+                packageName = "com.whatsapp",
+                tag = "ctx-group",
+                id = 602,
+                senderName = "Bob",
+                text = "Urgent! Where are you?",
+                messageTimestampMs = currentNowMs + 1_000L,
+                conversationTitle = "Roadtrip Crew",
+                isGroup = true,
+            )
+            listener.handleNotificationPosted(groupUrgent)?.join()
+
+            assertEquals(2, sentReplies.size)
+            assertEquals(
+                "Hi Alice, driving right now (via WhatsApp). If it's urgent, please call me.",
+                sentReplies[0].body,
+            )
+            assertEquals(
+                "Hi, driving right now (via WhatsApp).",
+                sentReplies[1].body,
+            )
+
+            val loggedMessages = database.replyLogDao().getAll().first().map { it.messageSent }.toSet()
+            assertTrue(sentReplies[0].body in loggedMessages)
+            assertTrue(sentReplies[1].body in loggedMessages)
+
+            // Incoming message text must never appear in DebugEventLogger
+            val allLogLines = com.drivereply.app.util.DebugEventLogger.entries.value.joinToString("\n")
+            assertTrue("Reply personalized intent=URGENT suffixApplied=true variablesResolved=true" in allLogLines)
+            assertTrue("SECRET_INCOMING_BODY" !in allLogLines)
+        } finally {
+            com.drivereply.app.util.DebugEventLogger.setEnabled(false)
+        }
+    }
+
     private fun buildMessagingSbn(
         packageName: String,
         tag: String?,

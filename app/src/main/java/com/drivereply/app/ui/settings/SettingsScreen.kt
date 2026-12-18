@@ -61,6 +61,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.drivereply.app.R
+import com.drivereply.app.service.CueSuppressionReason
 import com.drivereply.app.service.DriveReplyTileService
 import com.drivereply.app.util.PermissionHelper
 import kotlinx.coroutines.delay
@@ -99,10 +100,17 @@ fun SettingsScreen(
     val activeBluetoothDevices by automationViewModel.bluetoothDevices.collectAsStateWithLifecycle()
     val speedThreshold by automationViewModel.speedActivationThreshold.collectAsStateWithLifecycle()
     val activityRecognitionEnabled by automationViewModel.activityRecognitionEnabled.collectAsStateWithLifecycle()
+    val isAndroidAutoConnected by automationViewModel.isAndroidAutoConnected.collectAsStateWithLifecycle()
+    val androidAutoTriggerEnabled by automationViewModel.androidAutoTriggerEnabled.collectAsStateWithLifecycle()
+    val androidAutoCueMode by automationViewModel.androidAutoCueMode.collectAsStateWithLifecycle()
+    val androidAutoAnnounceSenderName by automationViewModel.androidAutoAnnounceSenderName.collectAsStateWithLifecycle()
+    val androidAutoTripSummaryEnabled by automationViewModel.androidAutoTripSummaryEnabled.collectAsStateWithLifecycle()
+    val contextPersonalizationConfig by automationViewModel.contextPersonalizationConfig.collectAsStateWithLifecycle()
     val isServiceEnabled by diagnosticsViewModel.isServiceEnabled.collectAsStateWithLifecycle()
     val debugLogText by diagnosticsViewModel.debugLogText.collectAsStateWithLifecycle()
     val debugLogsEnabled by diagnosticsViewModel.debugLogsEnabled.collectAsStateWithLifecycle()
     val isManualSimulation by diagnosticsViewModel.isManualSimulationActive.collectAsStateWithLifecycle()
+    val isAndroidAutoSimulated by diagnosticsViewModel.isAndroidAutoSimulated.collectAsStateWithLifecycle()
     val updateState by updatesViewModel.updateCheckState.collectAsStateWithLifecycle()
 
     val defaultSnapshotHint = stringResource(R.string.settings_debug_snapshot_placeholder)
@@ -114,16 +122,23 @@ fun SettingsScreen(
     val qsTileAlreadyAddedNotice = stringResource(R.string.settings_auto_qs_tile_already_added)
     val qsTileNotAddedNotice = stringResource(R.string.settings_auto_qs_tile_not_added)
     val qsTileErrorNotice = stringResource(R.string.settings_auto_qs_tile_error)
+    val testCuePlayedNotice = stringResource(R.string.settings_auto_aa_test_cue_played)
+    val testCueCallNotice = stringResource(R.string.settings_auto_aa_test_cue_suppressed_call)
+    val contextSavedNotice = stringResource(R.string.settings_prefs_context_saved)
+    val contextResetNotice = stringResource(R.string.settings_prefs_context_reset_notice)
 
     var pane by rememberSaveable { mutableStateOf(initialPane) }
     var copiedNotice by remember { mutableStateOf<String?>(null) }
     var diagnosticsSnapshot by remember { mutableStateOf(defaultSnapshotHint) }
     var pendingStartDownload by rememberSaveable { mutableStateOf(false) }
     var tileAddStatusMessage by remember { mutableStateOf<String?>(null) }
+    var testCueStatusMessage by remember { mutableStateOf<String?>(null) }
+    var contextStatusMessage by remember { mutableStateOf<String?>(null) }
 
     fun refreshAll() {
         setupViewModel.refreshSetupState()
         automationViewModel.refreshPairedBluetoothDevices()
+        automationViewModel.refreshAndroidAutoConnection()
     }
 
     LaunchedEffect(initialPane) {
@@ -264,8 +279,22 @@ fun SettingsScreen(
                 SettingsPane.PREFERENCES -> SettingsPreferencesPane(
                     replyInGroups = replyInGroups,
                     retentionDays = retentionDays,
+                    contextConfig = contextPersonalizationConfig,
+                    contextStatusMessage = contextStatusMessage,
                     onSetReplyInGroups = automationViewModel::setReplyInGroupChats,
                     onSetRetentionDays = automationViewModel::setLogRetentionDays,
+                    onSetContextPersonalizationEnabled = { enabled ->
+                        contextStatusMessage = null
+                        automationViewModel.setContextPersonalizationEnabled(enabled)
+                    },
+                    onSaveContextSuffixes = { urgent, eta, question ->
+                        automationViewModel.setContextIntentSuffixes(urgent, eta, question)
+                        contextStatusMessage = contextSavedNotice
+                    },
+                    onResetContextSuffixes = {
+                        automationViewModel.resetContextIntentSuffixes()
+                        contextStatusMessage = contextResetNotice
+                    },
                 )
                 SettingsPane.AUTOMATION -> SettingsAutomationPane(
                     activityRecognitionEnabled = activityRecognitionEnabled,
@@ -295,6 +324,32 @@ fun SettingsScreen(
                     pairedDevices = pairedBluetoothDevices,
                     onToggleBluetooth = automationViewModel::toggleBluetoothDevice,
                     isBatteryOptimizationExempt = setupState.isBatteryOptimizationExempt,
+                    isAndroidAutoConnected = isAndroidAutoConnected,
+                    androidAutoTriggerEnabled = androidAutoTriggerEnabled,
+                    onSetAndroidAutoTriggerEnabled = automationViewModel::setAndroidAutoTriggerEnabled,
+                    androidAutoCueMode = androidAutoCueMode,
+                    onSetAndroidAutoCueMode = { mode ->
+                        testCueStatusMessage = null
+                        automationViewModel.setAndroidAutoCueMode(mode)
+                    },
+                    androidAutoAnnounceSenderName = androidAutoAnnounceSenderName,
+                    onSetAndroidAutoAnnounceSenderName = automationViewModel::setAndroidAutoAnnounceSenderName,
+                    androidAutoTripSummaryEnabled = androidAutoTripSummaryEnabled,
+                    onSetAndroidAutoTripSummaryEnabled = automationViewModel::setAndroidAutoTripSummaryEnabled,
+                    hasNotificationPermission = setupState.hasNotificationPermission,
+                    onRequestNotificationPermission = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    },
+                    testCueStatusMessage = testCueStatusMessage,
+                    onTestAndroidAutoCue = {
+                        testCueStatusMessage = when (automationViewModel.testAndroidAutoCue()) {
+                            null -> testCuePlayedNotice
+                            CueSuppressionReason.IN_CALL -> testCueCallNotice
+                            else -> null
+                        }
+                    },
                     canRequestAddTile = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
                     tileAddStatusMessage = tileAddStatusMessage,
                     onRequestAddQuickSettingsTile = {
@@ -344,10 +399,12 @@ fun SettingsScreen(
                     debugLogsEnabled = debugLogsEnabled,
                     isServiceEnabled = isServiceEnabled,
                     isDriving = isManualSimulation,
+                    isAndroidAutoSimulated = isAndroidAutoSimulated,
                     debugLogText = debugLogText,
                     diagnosticsSnapshot = diagnosticsSnapshot,
                     onSetDebugLogs = diagnosticsViewModel::setDebugLogsEnabled,
                     onSetDrivingSimulation = diagnosticsViewModel::setManualDrivingSimulation,
+                    onSetAndroidAutoSimulation = diagnosticsViewModel::setAndroidAutoSimulation,
                     onCopyLogs = {
                         copyTextToClipboard(context, "DriveReply Logs", debugLogText)
                         copiedNotice = copiedLogsNotice

@@ -11,6 +11,7 @@
         <package android:name="com.google.android.apps.messaging" />
         <package android:name="com.samsung.android.messaging" />
         <package android:name="com.android.messaging" />
+        <provider android:authorities="androidx.car.app.connection" />
     </queries>
 
     <!-- Activity Recognition -->

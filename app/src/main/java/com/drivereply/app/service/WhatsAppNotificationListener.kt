@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.os.Parcelable
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import android.text.format.DateFormat
 import androidx.core.app.NotificationCompat
 import com.drivereply.app.DriveReplyApplication
 import com.drivereply.app.data.AppDatabase
@@ -69,8 +70,12 @@ class WhatsAppNotificationListener : NotificationListenerService() {
     internal var databaseOverride: AppDatabase? = null
     internal var nowProvider: () -> java.time.LocalDateTime = { java.time.LocalDateTime.now() }
     internal var nowMsProvider: () -> Long = { System.currentTimeMillis() }
+    internal var use24HourFormatProvider: () -> Boolean = {
+        runCatching { DateFormat.is24HourFormat(this) }.getOrDefault(false)
+    }
     internal var replySender: ((Notification.Action, android.content.Intent) -> Unit)? = null
     internal var activeNotificationsProvider: (() -> Array<StatusBarNotification>?)? = null
+    internal var onReplySentHook: ((contactName: String, packageName: String) -> Unit)? = null
 
     private fun resolvePreferencesManager(): PreferencesManager =
         preferencesManagerOverride ?: preferencesManager
@@ -222,13 +227,13 @@ class WhatsAppNotificationListener : NotificationListenerService() {
 
             var template: MessageTemplate? = null
             var templateSource = "ACTIVE_DEFAULT"
+            val nowLocalDateTime = nowProvider()
 
             // 1. Resolve template using custom rules
             val rules = database.templateRuleDao().getRulesForContact(contactName)
             if (rules.isNotEmpty()) {
-                val now = nowProvider()
-                val currentDayOfWeek = now.dayOfWeek.value // 1 = Monday, 7 = Sunday
-                val localTime = now.toLocalTime()
+                val currentDayOfWeek = nowLocalDateTime.dayOfWeek.value // 1 = Monday, 7 = Sunday
+                val localTime = nowLocalDateTime.toLocalTime()
                 val currentMsSinceMidnight = (localTime.toSecondOfDay() * 1000L) + (localTime.nano / 1000000L)
 
                 val matchingRules = TemplateRule.matchingRules(
@@ -284,6 +289,29 @@ class WhatsAppNotificationListener : NotificationListenerService() {
             }
 
             val sendNowMs = nowMsProvider()
+            val personalizationConfig = prefs.contextPersonalizationConfig.first()
+            val incomingMessageText = extractLatestIncomingMessageText(sbn.notification, extras)
+            val personalized = ReplyContextPersonalizer.personalize(
+                templateBody = template.body,
+                context = ReplyPersonalizationContext(
+                    contactName = contactName,
+                    incomingMessageText = incomingMessageText,
+                    packageName = packageName,
+                    isGroupConversation = isGroupConversation,
+                    now = nowLocalDateTime,
+                    nowMs = sendNowMs,
+                    drivingStartedAtMs = DriveReplyService.drivingStartedAtMs,
+                    use24HourFormat = use24HourFormatProvider(),
+                ),
+                config = personalizationConfig,
+            )
+            DebugEventLogger.log(
+                TAG,
+                "Reply personalized intent=${personalized.detectedIntent} " +
+                    "suffixApplied=${personalized.intentSuffixApplied} " +
+                    "variablesResolved=${personalized.variablesResolved}",
+            )
+
             if (!DriveReplyService.markConversationReplied(dedupeKey, sendNowMs)) {
                 DebugEventLogger.log(TAG, "Skip duplicate conversation key=$redactedDedupeKey (race)")
                 return@launch
@@ -292,7 +320,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
             val fillInIntent = android.content.Intent().apply {
                 val replyBundle = Bundle().apply {
                     remoteInputs.forEach { remoteInput ->
-                        putCharSequence(remoteInput.resultKey, template.body)
+                        putCharSequence(remoteInput.resultKey, personalized.finalMessage)
                     }
                 }
                 android.app.RemoteInput.addResultsToIntent(replyAction.remoteInputs, this, replyBundle)
@@ -327,6 +355,21 @@ class WhatsAppNotificationListener : NotificationListenerService() {
                 return@launch
             }
 
+            try {
+                val hook = onReplySentHook
+                if (hook != null) {
+                    hook.invoke(contactName, packageName)
+                } else {
+                    (application as? DriveReplyApplication)
+                        ?.androidAutoCompanion
+                        ?.onAutoReplySent(contactName)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                DebugEventLogger.w(TAG, "Android Auto companion cue dispatch failed", e)
+            }
+
             // Log the reply and enforce retention policy independently from send deduplication.
             try {
                 val replyLogDao = database.replyLogDao()
@@ -334,7 +377,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
                     ReplyLogEntry(
                         contactName = contactName,
                         templateName = template.name,
-                        messageSent = template.body,
+                        messageSent = personalized.finalMessage,
                         packageName = packageName,
                         timestamp = sendNowMs
                     )
@@ -389,6 +432,29 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         DebugEventLogger.log(TAG, "Notification listener destroyed")
         serviceScope.cancel()
         super.onDestroy()
+    }
+
+    internal fun extractLatestIncomingMessageText(
+        notification: Notification?,
+        extras: Bundle,
+    ): String? {
+        val latestFromStyle = extractMessagingMessages(notification, extras)
+            .lastOrNull()
+            ?.text
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        if (latestFromStyle != null) return latestFromStyle
+
+        val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
+            ?.toString()
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        if (bigText != null) return bigText
+
+        return extras.getCharSequence(Notification.EXTRA_TEXT)
+            ?.toString()
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
     }
 
     internal fun buildDedupeKey(

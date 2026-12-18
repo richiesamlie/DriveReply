@@ -10,7 +10,9 @@ import com.drivereply.app.R
 import com.drivereply.app.service.DriveReplyService
 import com.drivereply.app.service.SupportedMessagingPackages
 import com.drivereply.app.service.WhatsAppNotificationListener
+import com.drivereply.app.util.AiRewriteAvailability
 import com.drivereply.app.util.DebugEventLogger
+import com.drivereply.app.util.MlKitTemplateAiRewriter
 import com.drivereply.app.util.PermissionHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
@@ -20,6 +22,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -59,6 +62,7 @@ class DiagnosticsSettingsViewModel(application: Application) : AndroidViewModel(
         )
 
     val isManualSimulationActive: StateFlow<Boolean> = DriveReplyService.isManualSimulationActive
+    val isAndroidAutoSimulated: StateFlow<Boolean> = DriveReplyService.isAndroidAutoSimulated
 
     fun setDebugLogsEnabled(enabled: Boolean) {
         viewModelScope.launch {
@@ -78,10 +82,29 @@ class DiagnosticsSettingsViewModel(application: Application) : AndroidViewModel(
         )
     }
 
+    fun setAndroidAutoSimulation(enabled: Boolean) {
+        if (!isServiceEnabled.value && enabled) return
+        DriveReplyService.setAndroidAutoSimulation(enabled)
+    }
+
     suspend fun buildDiagnosticsSnapshot(): String = withContext(Dispatchers.IO) {
         val generatedAt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(Date())
         val installedApps = SupportedMessagingPackages.supportedApps.joinToString(separator = ",") { supported ->
             "${supported.label}:${isPackageInstalled(supported.packageName)}"
+        }
+
+        val contextConfig = preferencesManager.contextPersonalizationConfig.first()
+        val aiStatusLabel = try {
+            val rewriter = MlKitTemplateAiRewriter(app)
+            val availability = withTimeoutOrNull(2_000L) { rewriter.checkAvailability() }
+            when (availability) {
+                AiRewriteAvailability.Available -> "AVAILABLE"
+                AiRewriteAvailability.Downloadable -> "DOWNLOADABLE"
+                is AiRewriteAvailability.Downloading -> "DOWNLOADING"
+                else -> "UNAVAILABLE"
+            }
+        } catch (_: Throwable) {
+            "UNAVAILABLE"
         }
 
         buildString {
@@ -103,6 +126,15 @@ class DiagnosticsSettingsViewModel(application: Application) : AndroidViewModel(
             appendLine("backgroundLocationPermission=${PermissionHelper.hasBackgroundLocationPermission(app)}")
             appendLine("replyInGroupChats=${preferencesManager.replyInGroupChats.first()}")
             appendLine("speedThresholdKmh=${preferencesManager.speedActivationThreshold.first()}")
+            appendLine("androidAutoConnected=${DriveReplyService.isAndroidAutoConnected.value}")
+            appendLine("androidAutoConnectionSource=${DriveReplyService.androidAutoConnectionSource.value}")
+            appendLine("androidAutoSimulated=${DriveReplyService.isAndroidAutoSimulated.value}")
+            appendLine("androidAutoTriggerEnabled=${preferencesManager.androidAutoTriggerEnabled.first()}")
+            appendLine("androidAutoCueMode=${preferencesManager.androidAutoCueMode.first().storageValue}")
+            appendLine("androidAutoAnnounceSenderName=${preferencesManager.androidAutoAnnounceSenderName.first()}")
+            appendLine("androidAutoTripSummaryEnabled=${preferencesManager.androidAutoTripSummaryEnabled.first()}")
+            appendLine("contextPersonalizationEnabled=${contextConfig.enabled}")
+            appendLine("onDeviceAiRewriteStatus=$aiStatusLabel")
             appendLine("debugLogsEnabled=${preferencesManager.debugLogsEnabled.first()}")
             appendLine("supportedApps=$installedApps")
         }

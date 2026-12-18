@@ -6,6 +6,8 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -29,6 +31,14 @@ class PreferencesManager internal constructor(
         private val KEY_HAS_COMPLETED_ONBOARDING = booleanPreferencesKey("has_completed_onboarding")
         private val KEY_MANUAL_OVERRIDE_ACTIVE = booleanPreferencesKey("manual_override_active")
         private val KEY_TILE_STARTED_SERVICE = booleanPreferencesKey("tile_started_service")
+        private val KEY_ANDROID_AUTO_TRIGGER_ENABLED = booleanPreferencesKey("android_auto_trigger_enabled")
+        private val KEY_ANDROID_AUTO_CUE_MODE = stringPreferencesKey("android_auto_cue_mode")
+        private val KEY_ANDROID_AUTO_ANNOUNCE_SENDER_NAME = booleanPreferencesKey("android_auto_announce_sender_name")
+        private val KEY_ANDROID_AUTO_TRIP_SUMMARY_ENABLED = booleanPreferencesKey("android_auto_trip_summary_enabled")
+        private val KEY_CONTEXT_PERSONALIZATION_ENABLED = booleanPreferencesKey("context_personalization_enabled")
+        private val KEY_CONTEXT_URGENT_SUFFIX = stringPreferencesKey("context_urgent_suffix")
+        private val KEY_CONTEXT_ETA_SUFFIX = stringPreferencesKey("context_eta_suffix")
+        private val KEY_CONTEXT_QUESTION_SUFFIX = stringPreferencesKey("context_question_suffix")
     }
 
     val isServiceEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
@@ -69,6 +79,32 @@ class PreferencesManager internal constructor(
 
     val tileStartedService: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[KEY_TILE_STARTED_SERVICE] ?: false
+    }
+
+    val androidAutoTriggerEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_ANDROID_AUTO_TRIGGER_ENABLED] ?: false
+    }
+
+    val androidAutoCueMode: Flow<AndroidAutoCueMode> = dataStore.data.map { prefs ->
+        AndroidAutoCueMode.fromStorage(prefs[KEY_ANDROID_AUTO_CUE_MODE])
+    }
+
+    val androidAutoAnnounceSenderName: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_ANDROID_AUTO_ANNOUNCE_SENDER_NAME] ?: false
+    }
+
+    val androidAutoTripSummaryEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_ANDROID_AUTO_TRIP_SUMMARY_ENABLED] ?: false
+    }
+
+    val contextPersonalizationConfig: Flow<ContextPersonalizationConfig> = dataStore.data.map { prefs ->
+        ContextPersonalizationConfig(
+            enabled = prefs[KEY_CONTEXT_PERSONALIZATION_ENABLED] ?: false,
+            urgentSuffix = prefs[KEY_CONTEXT_URGENT_SUFFIX] ?: ContextPersonalizationConfig.DEFAULT_URGENT_SUFFIX,
+            etaSuffix = prefs[KEY_CONTEXT_ETA_SUFFIX] ?: ContextPersonalizationConfig.DEFAULT_ETA_SUFFIX,
+            questionSuffix = prefs[KEY_CONTEXT_QUESTION_SUFFIX]
+                ?: ContextPersonalizationConfig.DEFAULT_QUESTION_SUFFIX,
+        )
     }
 
     suspend fun setServiceEnabled(enabled: Boolean) {
@@ -164,6 +200,59 @@ class PreferencesManager internal constructor(
     suspend fun setHasCompletedOnboarding(completed: Boolean) {
         dataStore.edit { prefs ->
             prefs[KEY_HAS_COMPLETED_ONBOARDING] = completed
+        }
+    }
+
+    suspend fun setAndroidAutoTriggerEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_ANDROID_AUTO_TRIGGER_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setAndroidAutoCueMode(mode: AndroidAutoCueMode) {
+        dataStore.edit { prefs ->
+            prefs[KEY_ANDROID_AUTO_CUE_MODE] = mode.storageValue
+        }
+    }
+
+    suspend fun setAndroidAutoAnnounceSenderName(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_ANDROID_AUTO_ANNOUNCE_SENDER_NAME] = enabled
+        }
+    }
+
+    suspend fun setAndroidAutoTripSummaryEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_ANDROID_AUTO_TRIP_SUMMARY_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setContextPersonalizationEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_CONTEXT_PERSONALIZATION_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setContextIntentSuffixes(
+        urgentSuffix: String,
+        etaSuffix: String,
+        questionSuffix: String,
+    ) {
+        dataStore.edit { prefs ->
+            prefs[KEY_CONTEXT_URGENT_SUFFIX] =
+                urgentSuffix.trim().take(ContextPersonalizationConfig.MAX_SUFFIX_LENGTH)
+            prefs[KEY_CONTEXT_ETA_SUFFIX] =
+                etaSuffix.trim().take(ContextPersonalizationConfig.MAX_SUFFIX_LENGTH)
+            prefs[KEY_CONTEXT_QUESTION_SUFFIX] =
+                questionSuffix.trim().take(ContextPersonalizationConfig.MAX_SUFFIX_LENGTH)
+        }
+    }
+
+    suspend fun resetContextIntentSuffixes() {
+        dataStore.edit { prefs ->
+            prefs.remove(KEY_CONTEXT_URGENT_SUFFIX)
+            prefs.remove(KEY_CONTEXT_ETA_SUFFIX)
+            prefs.remove(KEY_CONTEXT_QUESTION_SUFFIX)
         }
     }
 }

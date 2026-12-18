@@ -9,6 +9,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Edit
@@ -19,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -28,6 +30,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.drivereply.app.R
 import com.drivereply.app.data.TemplateRule
+import com.drivereply.app.service.ReplyContextPersonalizer
+import com.drivereply.app.service.ReplyPersonalizationContext
+import com.drivereply.app.service.SupportedMessagingPackages
+import com.drivereply.app.service.TemplateVariable
+import com.drivereply.app.util.AiRewriteAvailability
+import com.drivereply.app.util.AiRewriteTone
+import java.time.LocalDateTime
 import java.util.Locale
 
 private val DAY_OPTIONS = listOf(
@@ -39,6 +48,13 @@ private val DAY_OPTIONS = listOf(
     6 to "Sat",
     7 to "Sun"
 )
+
+private enum class PreviewScenario(val labelRes: Int, val incomingRes: Int) {
+    GENERAL(R.string.template_preview_scenario_general, R.string.template_preview_incoming_general),
+    ETA(R.string.template_preview_scenario_eta, R.string.template_preview_incoming_eta),
+    URGENT(R.string.template_preview_scenario_urgent, R.string.template_preview_incoming_urgent),
+    QUESTION(R.string.template_preview_scenario_question, R.string.template_preview_incoming_question),
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,6 +68,12 @@ fun EditTemplateScreen(
     val rules by viewModel.rulesState.collectAsStateWithLifecycle()
     val initialRules by viewModel.initialRules.collectAsStateWithLifecycle()
     val isSaved by viewModel.isSaved.collectAsStateWithLifecycle()
+    val contextConfig by viewModel.contextPersonalizationConfig.collectAsStateWithLifecycle()
+    val aiAvailability by viewModel.aiRewriteAvailability.collectAsStateWithLifecycle()
+    val aiLoading by viewModel.aiRewriteLoading.collectAsStateWithLifecycle()
+    val aiSuggestions by viewModel.aiRewriteSuggestions.collectAsStateWithLifecycle()
+    val aiError by viewModel.aiRewriteError.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
     var initializedKey by rememberSaveable { mutableStateOf<String?>(null) }
     var name by rememberSaveable { mutableStateOf("") }
@@ -60,8 +82,13 @@ fun EditTemplateScreen(
     var editingRuleId by rememberSaveable { mutableStateOf<String?>(null) }
     var showRuleDialog by rememberSaveable { mutableStateOf(false) }
     var showRuleDuplicateError by rememberSaveable { mutableStateOf(false) }
+    var previewScenario by rememberSaveable { mutableStateOf(PreviewScenario.GENERAL) }
     val editingRule = remember(editingRuleId, rules) {
         editingRuleId?.let { id -> rules.firstOrNull { it.id == id } }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.checkAiRewriteAvailability()
     }
 
     LaunchedEffect(templateId) {
@@ -193,6 +220,217 @@ fun EditTemplateScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
+            // Dynamic Placeholder Chips
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = stringResource(R.string.edit_template_variables_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    text = stringResource(R.string.edit_template_variables_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    TemplateVariable.entries.forEach { variable ->
+                        AssistChip(
+                            onClick = {
+                                val insertText = if (body.isEmpty() || body.last().isWhitespace()) {
+                                    variable.token
+                                } else {
+                                    " ${variable.token}"
+                                }
+                                if (body.length + insertText.length <= 1000) {
+                                    body += insertText
+                                }
+                            },
+                            label = { Text(variable.token, fontSize = 12.sp) },
+                        )
+                    }
+                }
+            }
+
+            // Foreground On-Device AI Rewrite Card (AICore-capable devices only)
+            if (aiAvailability !is AiRewriteAvailability.Checking &&
+                aiAvailability !is AiRewriteAvailability.Unavailable
+            ) {
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.25f)
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AutoAwesome,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.edit_template_ai_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.edit_template_ai_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        when (val status = aiAvailability) {
+                            AiRewriteAvailability.Downloadable -> {
+                                OutlinedButton(
+                                    onClick = viewModel::downloadAiModel,
+                                    shape = RoundedCornerShape(12.dp),
+                                ) {
+                                    Text(stringResource(R.string.edit_template_ai_download_button))
+                                }
+                            }
+                            is AiRewriteAvailability.Downloading -> {
+                                val label = status.progressPercent?.let { pct ->
+                                    stringResource(R.string.edit_template_ai_downloading_pct, pct)
+                                } ?: stringResource(R.string.edit_template_ai_downloading)
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    val progress = status.progressPercent
+                                    if (progress != null) {
+                                        LinearProgressIndicator(
+                                            progress = { progress / 100f },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    } else {
+                                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                    }
+                                }
+                            }
+                            AiRewriteAvailability.Available -> {
+                                @OptIn(ExperimentalLayoutApi::class)
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    val toneItems = listOf(
+                                        AiRewriteTone.FRIENDLY to R.string.edit_template_ai_tone_friendly,
+                                        AiRewriteTone.PROFESSIONAL to R.string.edit_template_ai_tone_professional,
+                                        AiRewriteTone.SHORTEN to R.string.edit_template_ai_tone_shorten,
+                                        AiRewriteTone.REPHRASE to R.string.edit_template_ai_tone_rephrase,
+                                    )
+                                    toneItems.forEach { (tone, labelRes) ->
+                                        AssistChip(
+                                            onClick = { viewModel.rewriteDraft(body, tone) },
+                                            enabled = body.isNotBlank() && !aiLoading,
+                                            label = { Text(stringResource(labelRes), fontSize = 12.sp) },
+                                        )
+                                    }
+                                }
+                                if (aiLoading) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.edit_template_ai_loading),
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                    }
+                                }
+                                if (aiError) {
+                                    Text(
+                                        text = stringResource(R.string.edit_template_ai_error),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                                if (aiSuggestions.isNotEmpty()) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.edit_template_ai_suggestions_title),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        TextButton(onClick = viewModel::dismissAiSuggestions) {
+                                            Text(stringResource(R.string.edit_template_ai_dismiss))
+                                        }
+                                    }
+                                    aiSuggestions.forEach { suggestion ->
+                                        Card(
+                                            shape = RoundedCornerShape(14.dp),
+                                            colors = CardDefaults.cardColors(
+                                                containerColor = MaterialTheme.colorScheme.surface,
+                                            ),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(12.dp),
+                                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                Text(
+                                                    text = suggestion.text,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                )
+                                                if (suggestion.missingPlaceholders.isNotEmpty()) {
+                                                    Text(
+                                                        text = stringResource(
+                                                            R.string.edit_template_ai_missing_vars,
+                                                            suggestion.missingPlaceholders.joinToString(", "),
+                                                        ),
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.error,
+                                                    )
+                                                }
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.End,
+                                                ) {
+                                                    OutlinedButton(
+                                                        onClick = {
+                                                            body = suggestion.text.take(1000)
+                                                            viewModel.dismissAiSuggestions()
+                                                        },
+                                                        shape = RoundedCornerShape(10.dp),
+                                                    ) {
+                                                        Text(stringResource(R.string.edit_template_ai_apply))
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            else -> Unit
+                        }
+                    }
+                }
+            }
+
             // Schedule & Contact Rules Card
             Card(
                 shape = RoundedCornerShape(20.dp),
@@ -275,7 +513,57 @@ fun EditTemplateScreen(
                 color = MaterialTheme.colorScheme.onBackground
             )
 
-            WhatsAppPreviewBubble(messageText = body.ifBlank { stringResource(R.string.template_preview_empty) })
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                PreviewScenario.entries.forEach { scenario ->
+                    FilterChip(
+                        selected = previewScenario == scenario,
+                        onClick = { previewScenario = scenario },
+                        label = { Text(stringResource(scenario.labelRes), fontSize = 12.sp) },
+                    )
+                }
+            }
+
+            if (!contextConfig.enabled && previewScenario != PreviewScenario.GENERAL) {
+                Text(
+                    text = stringResource(R.string.template_preview_intent_disabled_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            val sampleIncomingText = stringResource(previewScenario.incomingRes)
+            val sampleContact = stringResource(R.string.template_preview_sample_contact)
+            val is24Hour = remember(context) {
+                runCatching { android.text.format.DateFormat.is24HourFormat(context) }.getOrDefault(false)
+            }
+            val previewReplyText = if (body.isBlank()) {
+                stringResource(R.string.template_preview_empty)
+            } else {
+                val nowMs = System.currentTimeMillis()
+                ReplyContextPersonalizer.personalize(
+                    templateBody = body,
+                    context = ReplyPersonalizationContext(
+                        contactName = sampleContact,
+                        incomingMessageText = sampleIncomingText,
+                        packageName = SupportedMessagingPackages.supportedApps.first().packageName,
+                        isGroupConversation = false,
+                        now = LocalDateTime.now(),
+                        nowMs = nowMs,
+                        drivingStartedAtMs = nowMs - (12L * 60_000L),
+                        use24HourFormat = is24Hour,
+                    ),
+                    config = contextConfig,
+                ).finalMessage
+            }
+
+            WhatsAppPreviewBubble(
+                incomingText = sampleIncomingText,
+                messageText = previewReplyText,
+            )
 
             Button(
                 onClick = ::handleSave,
@@ -622,7 +910,10 @@ private fun formatMsToTime(msFromMidnight: Long): String {
 }
 
 @Composable
-fun WhatsAppPreviewBubble(messageText: String) {
+fun WhatsAppPreviewBubble(
+    messageText: String,
+    incomingText: String = stringResource(R.string.template_preview_incoming),
+) {
     Card(
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
@@ -650,7 +941,7 @@ fun WhatsAppPreviewBubble(messageText: String) {
                 ) {
                     Column {
                         Text(
-                            text = stringResource(R.string.template_preview_incoming),
+                            text = incomingText,
                             color = Color.Black,
                             fontSize = 15.sp
                         )

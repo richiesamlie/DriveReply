@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -50,12 +51,15 @@ enum class Tab {
 fun MainNavigation(
     targetSettingsPane: SettingsPane? = null,
     openSettingsToken: Int = 0,
-    onOpenSettingsConsumed: () -> Unit = {}
+    onOpenSettingsConsumed: () -> Unit = {},
+    openActivityToken: Int = 0,
+    onOpenActivityConsumed: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val app = remember(context) { context.applicationContext as DriveReplyApplication }
     var hasCompletedOnboarding by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var pendingSettingsPane by rememberSaveable { mutableStateOf<SettingsPane?>(null) }
+    var openActivityTabToken by rememberSaveable { mutableIntStateOf(0) }
 
     LaunchedEffect(app) {
         if (hasCompletedOnboarding == null) {
@@ -91,6 +95,22 @@ fun MainNavigation(
             }
         }
 
+        LaunchedEffect(openActivityToken, onboardingState) {
+            if (openActivityToken > 0) {
+                if (onboardingState) {
+                    pendingSettingsPane = null
+                    while (backStack.size > 1) {
+                        backStack.removeLastOrNull()
+                    }
+                    if (backStack.lastOrNull() != Main) {
+                        backStack[0] = Main
+                    }
+                    openActivityTabToken += 1
+                }
+                onOpenActivityConsumed()
+            }
+        }
+
         NavDisplay(
             backStack = backStack,
             entryDecorators = listOf(
@@ -113,6 +133,8 @@ fun MainNavigation(
                                 backStack.add(key)
                             }
                         },
+                        openActivityTabToken = openActivityTabToken,
+                        onOpenActivityTabConsumed = { openActivityTabToken = 0 },
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -156,9 +178,20 @@ fun MainNavigation(
 @Composable
 fun MainShell(
     onNavigate: (NavKey) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    openActivityTabToken: Int = 0,
+    onOpenActivityTabConsumed: () -> Unit = {},
 ) {
     var currentTab by rememberSaveable { mutableStateOf(Tab.Home) }
+    var selectActivityLogToken by rememberSaveable { mutableIntStateOf(0) }
+
+    LaunchedEffect(openActivityTabToken) {
+        if (openActivityTabToken > 0) {
+            currentTab = Tab.Activity
+            selectActivityLogToken += 1
+            onOpenActivityTabConsumed()
+        }
+    }
 
     val handleNavigation: (Any) -> Unit = { key ->
         when (key) {
@@ -217,6 +250,8 @@ fun MainShell(
                 Tab.Activity -> {
                     ActivityScreen(
                         onOpenSettings = { onNavigate(Settings) },
+                        selectLogToken = selectActivityLogToken,
+                        onSelectLogConsumed = { selectActivityLogToken = 0 },
                         modifier = Modifier.fillMaxSize()
                     )
                 }

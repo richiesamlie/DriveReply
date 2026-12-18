@@ -32,10 +32,12 @@ internal fun SettingsDebuggingPane(
     debugLogsEnabled: Boolean,
     isServiceEnabled: Boolean,
     isDriving: Boolean,
+    isAndroidAutoSimulated: Boolean,
     debugLogText: String,
     diagnosticsSnapshot: String,
     onSetDebugLogs: (Boolean) -> Unit,
     onSetDrivingSimulation: (Boolean) -> Unit,
+    onSetAndroidAutoSimulation: (Boolean) -> Unit,
     onCopyLogs: () -> Unit,
     onClearLogs: () -> Unit,
     onCopySnapshot: () -> Unit,
@@ -78,6 +80,30 @@ internal fun SettingsDebuggingPane(
             Switch(
                 checked = isDriving,
                 onCheckedChange = onSetDrivingSimulation,
+                enabled = isServiceEnabled,
+            )
+        }
+    }
+    Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(stringResource(R.string.settings_debug_aa_sim_title), fontWeight = FontWeight.Bold)
+                Text(
+                    stringResource(
+                        if (isServiceEnabled) R.string.settings_debug_aa_sim_desc_enabled
+                        else R.string.settings_debug_aa_sim_desc_disabled
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = isAndroidAutoSimulated,
+                onCheckedChange = onSetAndroidAutoSimulation,
                 enabled = isServiceEnabled,
             )
         }

@@ -4,11 +4,20 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.drivereply.app.DriveReplyApplication
+import com.drivereply.app.data.ContextPersonalizationConfig
 import com.drivereply.app.data.MessageTemplate
 import com.drivereply.app.data.TemplateRule
+import com.drivereply.app.util.AiRewriteAvailability
+import com.drivereply.app.util.AiRewriteSuggestion
+import com.drivereply.app.util.AiRewriteTone
+import com.drivereply.app.util.MlKitTemplateAiRewriter
+import com.drivereply.app.util.TemplateAiRewriter
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
@@ -18,6 +27,8 @@ class EditTemplateViewModel(application: Application) : AndroidViewModel(applica
     private val app = application as DriveReplyApplication
     private val templateDao = app.database.messageTemplateDao()
     private val templateRuleDao = app.database.templateRuleDao()
+    private val preferencesManager = app.preferencesManager
+    private val aiRewriter: TemplateAiRewriter = MlKitTemplateAiRewriter(app)
 
     private val _templateState = MutableStateFlow<MessageTemplate?>(null)
     val templateState: StateFlow<MessageTemplate?> = _templateState.asStateFlow()
@@ -33,6 +44,88 @@ class EditTemplateViewModel(application: Application) : AndroidViewModel(applica
 
     private val _isSaving = MutableStateFlow(false)
     private var loadedTemplateKey: String? = null
+
+    val contextPersonalizationConfig: StateFlow<ContextPersonalizationConfig> =
+        preferencesManager.contextPersonalizationConfig.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = ContextPersonalizationConfig(),
+        )
+
+    private val _aiRewriteAvailability =
+        MutableStateFlow<AiRewriteAvailability>(AiRewriteAvailability.Checking)
+    val aiRewriteAvailability: StateFlow<AiRewriteAvailability> = _aiRewriteAvailability.asStateFlow()
+
+    private val _aiRewriteLoading = MutableStateFlow(false)
+    val aiRewriteLoading: StateFlow<Boolean> = _aiRewriteLoading.asStateFlow()
+
+    private val _aiRewriteSuggestions = MutableStateFlow<List<AiRewriteSuggestion>>(emptyList())
+    val aiRewriteSuggestions: StateFlow<List<AiRewriteSuggestion>> =
+        _aiRewriteSuggestions.asStateFlow()
+
+    private val _aiRewriteError = MutableStateFlow(false)
+    val aiRewriteError: StateFlow<Boolean> = _aiRewriteError.asStateFlow()
+
+    private var aiJob: Job? = null
+
+    fun checkAiRewriteAvailability() {
+        viewModelScope.launch {
+            _aiRewriteAvailability.value = aiRewriter.checkAvailability()
+        }
+    }
+
+    fun downloadAiModel() {
+        if (_aiRewriteAvailability.value is AiRewriteAvailability.Downloading) return
+        aiJob?.cancel()
+        aiJob = viewModelScope.launch {
+            _aiRewriteError.value = false
+            _aiRewriteAvailability.value = AiRewriteAvailability.Downloading(0)
+            val success = aiRewriter.downloadModel { progress ->
+                _aiRewriteAvailability.value = AiRewriteAvailability.Downloading(progress)
+            }
+            _aiRewriteAvailability.value = if (success) {
+                AiRewriteAvailability.Available
+            } else {
+                aiRewriter.checkAvailability()
+            }
+        }
+    }
+
+    fun rewriteDraft(text: String, tone: AiRewriteTone) {
+        if (text.isBlank() || _aiRewriteLoading.value) return
+        aiJob?.cancel()
+        aiJob = viewModelScope.launch {
+            _aiRewriteLoading.value = true
+            _aiRewriteError.value = false
+            try {
+                val result = aiRewriter.rewrite(text, tone)
+                result.onSuccess { suggestions ->
+                    if (suggestions.isEmpty()) {
+                        _aiRewriteSuggestions.value = emptyList()
+                        _aiRewriteError.value = true
+                    } else {
+                        _aiRewriteSuggestions.value = suggestions
+                    }
+                }.onFailure {
+                    _aiRewriteSuggestions.value = emptyList()
+                    _aiRewriteError.value = true
+                }
+            } finally {
+                _aiRewriteLoading.value = false
+            }
+        }
+    }
+
+    fun dismissAiSuggestions() {
+        _aiRewriteSuggestions.value = emptyList()
+        _aiRewriteError.value = false
+    }
+
+    override fun onCleared() {
+        aiJob?.cancel()
+        aiRewriter.close()
+        super.onCleared()
+    }
 
     fun loadTemplate(templateId: String?) {
         val targetKey = templateId ?: "__new__"

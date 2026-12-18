@@ -13,6 +13,7 @@ Built using **Kotlin**, **Jetpack Compose (Material 3)**, **Room Database**, **G
 - **GPS Speed Activation**: Automatically launches driving protection when your speed exceeds a configurable threshold (15, 30, or 50 km/h; off by default) using `FusedLocationProviderClient` 10-second background location polling.
 - **Car Bluetooth Automation**: Automatically toggles driving protection on or off upon connecting to selected "Car Bluetooth" paired devices.
 - **Quick Settings Tile**: Toggle manual driving override directly from Android's Quick Settings shade (auto-starts monitoring when off, pauses active auto-detected rides, and preserves the 15-minute conversation cooldown). Long-pressing opens **Settings → Automation**.
+- **Android Auto Companion Cues (Opt-In)**: Detects phone-side Android Auto connections with a 15-second disconnect grace window, optionally activates driving protection, plays car-audio-ducking Chime or Voice TTS cues (with call, Total Silence DND, burst-throttle, and sender-privacy guardrails), and posts a private reply-count summary when the drive ends.
 - **Vehicular Exit Debounce**: Employs a 2-minute delay before exiting the driving state. This keeps the auto-reply active during brief stops (e.g., stoplights, fuel stops) and avoids battery-draining state toggles.
 
 ### 💬 Platform & Multi-App Support
@@ -26,9 +27,11 @@ Built using **Kotlin**, **Jetpack Compose (Material 3)**, **Room Database**, **G
 - **In-App Debug Logs**: Built-in opt-in debug log viewer in Settings → Debugging with enable/disable toggle (disabled by default for privacy), PII redaction, clear, and copy-to-clipboard flow for fast support triage.
 - **GitHub Release Updates (in-app)**: Settings → Updates & About has a *Check for updates* button that polls the latest signed GitHub release. When a newer build is available, *Download & install* streams the APK in the background (with a progress bar and notification even if you leave Settings), verifies the package identity, version code, release `SHA256SUMS.txt` digest, and signing certificate against the currently installed app, and hands off to the system package installer — no browser, no manual file-shuffling. The GitHub release page is still offered as a fallback.
 
-### 🎯 Deep Customization Rules
+### 🎯 Deep Customization & Context-Aware Replies
 - **Granular Custom Rules**: Define contact-specific message templates, active days of the week, and start/end time windows (including overnight schedules) directly from the template editor.
 - **Dynamic Matching Engine**: Prioritizes contact-specific rules, then schedule rules, before falling back to the active global template.
+- **Dynamic Variables & Local Context Personalization**: Use `{first_name}`, `{name}`, `{time}`, `{app}`, and `{drive_duration}` in any template (with clean fallbacks for phone numbers and group chats), plus opt-in on-device English/Indonesian intent detection (`Urgent`, `ETA / Location`, `Question`) that appends customizable contextual notes in direct chats without incoming text ever leaving your device.
+- **On-Device Gemini Nano Template Polishing**: On Android AICore-capable devices, `EditTemplateScreen` offers local **Friendly**, **Professional**, **Shorter**, and **Rephrase** suggestions with `{placeholder}` preservation so you can refine templates before driving.
 
 ### 📊 Safety Analytics Dashboard
 - **Protection Summary Cards**: At-a-glance metrics displaying total auto-replies sent and unique contacts reached.
@@ -107,8 +110,7 @@ DriveReply is distributed directly via signed **GitHub Releases** (sideload / in
 
 ## Future Enhancements 🚀
 
-- 🧠 **Context-Aware Local AI Auto-Replies (Pending)**: Incorporate lightweight, privacy-focused on-device models to draft custom contextual replies to complex incoming messages.
-- 🗺️ **Execution Roadmap**: See the phased delivery plan in **[docs/ROADMAP.md](docs/ROADMAP.md)**.
+- 🗺️ **Execution Roadmap**: See the phased delivery plan and delivered backlog items in **[docs/ROADMAP.md](docs/ROADMAP.md)**.
 
 ---
 

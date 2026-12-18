@@ -84,8 +84,8 @@ This roadmap prioritizes reliability first, then UX clarity, then scale features
 ## Backlog (After Phase 4)
 
 - ~~Quick Settings tile for instant manual override~~ (Delivered — `DriveReplyTileService` + `MANUAL_OVERRIDE` state).
-- Optional Android Auto companion cues.
-- Context-aware reply personalization (only after reliability KPI holds).
+- ~~Optional Android Auto companion cues~~ (Delivered — `AndroidAutoConnectionMonitor`, `DrivingStateSource.ANDROID_AUTO`, `AndroidAutoCompanionCoordinator`, and private trip summaries).
+- ~~Context-aware reply personalization (only after reliability KPI holds)~~ (Delivered — Split Hybrid: `ReplyContextPersonalizer` variables + EN/ID intent personalization in background, plus foreground Gemini Nano template rewriting via `MlKitTemplateAiRewriter`).
 
 ## Risks and Mitigations
 
